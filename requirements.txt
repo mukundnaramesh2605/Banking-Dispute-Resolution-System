@@ -27,6 +27,7 @@ streamlit
 # Data and evaluation
 pandas
 numpy
+matplotlib
 
 # Testing
 pytest

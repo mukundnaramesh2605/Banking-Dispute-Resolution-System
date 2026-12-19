@@ -18,15 +18,15 @@ def _reasoning_effort(model: str) -> str | None:
 
 
 @lru_cache(maxsize=8)
-def get_llm(model: str, temperature: float = config.LLM_TEMPERATURE):
+def get_llm(model: str, temperature: float = config.LLM_TEMPERATURE, max_retries: int = config.LLM_MAX_RETRIES, timeout: int = 60):
     from langchain_groq import ChatGroq
 
     kwargs = dict(
         model=model,
         temperature=temperature,
         api_key=config.require_api_key(),
-        max_retries=config.LLM_MAX_RETRIES,  # backs off and retries on 429 / timeouts
-        timeout=60,
+        max_retries=max_retries,  # backs off and retries on 429 / timeouts
+        timeout=timeout,
     )
     effort = _reasoning_effort(model)
     if effort:

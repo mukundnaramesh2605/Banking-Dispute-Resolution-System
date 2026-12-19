@@ -23,7 +23,7 @@ TestResults.xml
 
 Project Docs/*
 
-.venv/*
+.venv/
 .env
 
 artifacts/
