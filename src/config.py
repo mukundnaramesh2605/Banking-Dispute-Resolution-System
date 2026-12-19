@@ -24,9 +24,9 @@ ARTIFACTS.mkdir(exist_ok=True)
 # ---------- Groq ----------
 # Model names change often. Check https://console.groq.com/docs/models and override in .env.
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-SMALL_MODEL = os.getenv("SMALL_MODEL", "llama-3.1-8b-instant")          # supervisor, grading
-LARGE_MODEL = os.getenv("LARGE_MODEL", "llama-3.3-70b-versatile")       # investigator, risk, reply
-VISION_MODEL = os.getenv("VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
+SMALL_MODEL = os.getenv("SMALL_MODEL", "openai/gpt-oss-20b")          # supervisor, grading
+LARGE_MODEL = os.getenv("LARGE_MODEL", "openai/gpt-oss-120b")       # investigator, risk, reply
+VISION_MODEL = os.getenv("VISION_MODEL", "qwen/qwen3.8-27b")  # list current ids: python -m src.llm
 LLM_TEMPERATURE = 0.0
 LLM_MAX_RETRIES = 3          # retries on rate limit
 LLM_RETRY_WAIT_SECONDS = 4
