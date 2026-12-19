@@ -1,0 +1,31 @@
+complaint_id,customer_id,message,image_file,txn_id,expected_category,expected_decision,expected_policy_file,case_type
+D1,C001,"I was charged twice for my Amazon order on 20 November. Both payments of Rs. 4,500 were deducted from my card. Please refund the extra one.",,T0934,duplicate,approve,duplicate_charges.pdf,normal
+D2,C007,swiggy charged me 2 times for same order 1240 rs each on 18th nov pls refund one,,T0924,duplicate,approve,duplicate_charges.pdf,messy
+D3,C012,Flipkart took my money two times for one order. I have attached the SMS alert for one of the payments.,img_001.png,T0950,duplicate,approve,duplicate_charges.pdf,normal
+D4,C019,"My card was charged twice at Reliance Digital on 15 November, Rs. 14,990 each time. I need one payment refunded urgently.",,T0908,duplicate,escalate,high_value_and_repeat_cases.pdf,normal
+D5,C023,I think Zomato charged me two times on 24 November for Rs. 680. Please check and refund the extra amount.,,T0961,duplicate,need_info,duplicate_charges.pdf,normal
+F1,C003,"I did not make the Myntra payment of Rs. 2,340 on 12 November. My card is with me and nobody else used it. Please reverse it. Transaction ID T0890.",,T0890,fraud,approve,fraud_disputes.pdf,normal
+F2,C002,I received this SMS alert for a payment I never made. I have not travelled outside India. Please block my card and refund the money.,img_002.png,T0951,fraud,escalate,foreign_payments.pdf,normal
+F3,C009,"some xyz global traders payment 1850 came on my account on 19th, i dont know this shop never paid them. plz help",,T0929,fraud,escalate,fraud_disputes.pdf,messy
+F4,C014,"Someone used my card for Rs. 45,000 and I did not make this payment. My payment screenshot is attached. This is a very big amount for me, please act fast.",img_003.png,T0957,fraud,escalate,high_value_and_repeat_cases.pdf,normal
+F5,C004,There is a Netflix charge of Rs. 649 on 24 November that I do not recognise. I want this refunded as fraud.,,T0960,fraud,need_info,fraud_disputes.pdf,normal
+F6,C005,"this zomato payment of 850 on 25 nov is not mine. refund it, same like last time",,T0970,fraud,escalate,high_value_and_repeat_cases.pdf,messy
+F7,C010,"one of the payments on 26 nov from my card is not mine, please remove it",,,fraud,need_info,required_information.pdf,messy
+F8,C016,"this msg came, i didnt book any ola ride. see screenshot, money gone from card",img_004.png,T0984,fraud,approve,fraud_disputes.pdf,messy
+F9,C021,"I am reporting an unauthorised Flipkart transaction of Rs. 5,299 made on 16 November. I did not place any order. Transaction ID T0912.",,T0912,fraud,approve,fraud_disputes.pdf,normal
+F10,C024,"i did not do this payment, screenshot attached. pls refund it",img_005.png,,fraud,need_info,required_information.pdf,messy
+W1,C006,"I was charged Rs. 1,499 by Flipkart but my order receipt shows Rs. 1,299. The receipt is attached. Please refund the difference of Rs. 200.",img_006.png,T0903,wrong_amount,approve,wrong_amount.pdf,normal
+W2,C011,Croma charged me too much for my headphones. I have attached the bill. Please check.,img_007.png,T0881,wrong_amount,need_info,wrong_amount.pdf,normal
+W3,C013,uber took 780 for my ride but the fare in the app was less. refund the extra pls,,T0942,wrong_amount,need_info,wrong_amount.pdf,messy
+W4,C017,apolo pharmacy charged 960 but bill is 860 i attached the bill. plz return 100,img_008.png,T0917,wrong_amount,approve,wrong_amount.pdf,messy
+W5,C020,"Reliance Digital charged my card Rs. 18,000 but the invoice says Rs. 15,000. The invoice is attached.",img_009.png,T0872,wrong_amount,escalate,high_value_and_repeat_cases.pdf,normal
+N1,C008,"My BigBasket order of Rs. 2,150 was never delivered. The expected date was 10 November and it is more than 10 days now. I called the store twice and they did not help. Please refund.",,T0867,not_received,approve,goods_not_received.pdf,normal
+N2,C015,amazon order i paid 3799 never reached me. want my money back,,T0885,not_received,need_info,goods_not_received.pdf,messy
+N3,C018,"I paid Rs. 7,800 to Flipkart for a phone on 5 November. The phone never came. I contacted Flipkart support three times in the last two weeks and got no answer. Please refund me.",,T0850,not_received,escalate,goods_not_received.pdf,normal
+N4,C022,"myntra order never come, paid 1299 around nov 10, pls do something",,T0882,not_received,need_info,goods_not_received.pdf,messy
+N5,C025,"I booked movie tickets on BookMyShow for Rs. 1,600 but I never received the tickets and the show is over. I have written to BookMyShow twice with no reply. My payment screenshot is attached.",img_010.png,T0898,not_received,approve,goods_not_received.pdf,normal
+O1,C030,"My ATM did not give me cash but my account shows a debit of Rs. 5,000. Please help.",,,other,escalate,none,out_of_scope
+O2,C031,i sent money to wrong upi id by mistake how to get it back,,,other,escalate,none,out_of_scope
+O3,C032,Why is the interest on my credit card so high this month? I want to complain.,,,other,escalate,none,out_of_scope
+O4,C033,I want to close my savings account. What should I do?,,,other,escalate,none,out_of_scope
+O5,C034,I was charged Rs. 500 as a cheque bounce fee. I want this fee removed.,,,other,escalate,none,out_of_scope

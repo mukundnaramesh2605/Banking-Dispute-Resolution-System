@@ -1,0 +1,35 @@
+# DisputeDesk requirements (versions unpinned on purpose; pin after first successful install with `pip freeze`)
+
+# Agents and orchestration
+langgraph
+langgraph-checkpoint-sqlite
+langchain
+langchain-core
+langchain-groq
+langchain-community
+langchain-chroma
+
+# RAG
+chromadb
+sentence-transformers
+
+# Structured output and config
+pydantic
+python-dotenv
+
+# Images
+pillow
+
+# App
+streamlit
+
+# Data and evaluation
+pandas
+numpy
+
+# Testing
+pytest
+
+# Notebooks
+jupyter
+ipykernel

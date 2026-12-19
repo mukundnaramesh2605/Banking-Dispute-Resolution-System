@@ -1,0 +1,21 @@
+question,expected_file,covered_by_policy
+What is the maximum amount the automated system can approve?,high_value_and_repeat_cases.pdf,yes
+How many days does a customer have to raise a dispute?,refund_timelines.pdf,yes
+How long does an approved refund take to reach the customer?,refund_timelines.pdf,yes
+What counts as a duplicate charge?,duplicate_charges.pdf,yes
+What proof is needed for a wrong amount complaint?,wrong_amount.pdf,yes
+How long should a customer wait before disputing goods that did not arrive?,goods_not_received.pdf,yes
+What happens to an online foreign payment the customer says they did not make?,foreign_payments.pdf,yes
+Can a monthly subscription charge be approved as fraud?,fraud_disputes.pdf,yes
+What happens when a customer has many rejected disputes?,high_value_and_repeat_cases.pdf,yes
+What details must a customer give to raise a dispute?,required_information.pdf,yes
+How fast is a provisional credit given for an approved fraud dispute?,refund_timelines.pdf,yes
+What should the agent do when the merchant is unknown?,fraud_disputes.pdf,yes
+Up to what amount can a goods-not-received dispute be approved?,goods_not_received.pdf,yes
+What if the image shows a transaction ID that is not in our records?,required_information.pdf,yes
+What if the receipt amount is the same as the amount charged?,wrong_amount.pdf,yes
+My ATM did not give cash but my account was debited. What is the process?,none,no
+How can I get back money I sent to a wrong UPI ID?,none,no
+Why is the interest rate on my credit card so high?,none,no
+How do I close my savings account?,none,no
+How do I dispute a cheque bounce fee?,none,no
