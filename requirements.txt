@@ -12,6 +12,7 @@ langchain-chroma
 # RAG
 chromadb
 sentence-transformers
+pypdf
 
 # Structured output and config
 pydantic

@@ -1,0 +1,61 @@
+"""Central settings for DisputeDesk. Change models or limits here, nowhere else."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")
+
+# ---------- Paths ----------
+DATA_DIR = ROOT / "source files"
+DB_PATH = Path(os.getenv("DB_PATH", DATA_DIR / "database" / "bank.db"))
+POLICY_DIR = DATA_DIR / "policies"
+IMAGE_DIR = DATA_DIR / "proof_images"
+TEST_COMPLAINTS = DATA_DIR / "test_complaints.csv"
+POLICY_QUESTIONS = DATA_DIR / "policy_questions.csv"
+
+ARTIFACTS = ROOT / "artifacts"            # generated files, git-ignored
+CHROMA_DIR = ARTIFACTS / "chroma_db"
+AUDIT_DB = ARTIFACTS / "audit.db"
+CHECKPOINT_DB = ARTIFACTS / "checkpoints.db"
+ARTIFACTS.mkdir(exist_ok=True)
+
+# ---------- Groq ----------
+# Model names change often. Check https://console.groq.com/docs/models and override in .env.
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+SMALL_MODEL = os.getenv("SMALL_MODEL", "llama-3.1-8b-instant")          # supervisor, grading
+LARGE_MODEL = os.getenv("LARGE_MODEL", "llama-3.3-70b-versatile")       # investigator, risk, reply
+VISION_MODEL = os.getenv("VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
+LLM_TEMPERATURE = 0.0
+LLM_MAX_RETRIES = 3          # retries on rate limit
+LLM_RETRY_WAIT_SECONDS = 4
+
+# ---------- RAG ----------
+EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+CHUNK_SIZE = 500
+CHUNK_OVERLAP = 80
+TOP_K = 3
+MAX_RAG_RETRIES = 2
+
+# ---------- Policy limits (from high_value_and_repeat_cases.pdf, HV-1) ----------
+AUTO_APPROVE_LIMIT = 10_000      # HV-1.1: above this, always escalate
+HIGH_PRIORITY_LIMIT = 25_000     # HV-1.2
+REPEAT_REJECTED_LIMIT = 3        # HV-1.3: 3+ rejected disputes in 12 months -> escalate
+REPEAT_WINDOW_DAYS = 365
+
+# ---------- Agent limits ----------
+MAX_TOOL_CALLS = 6
+MAX_GRAPH_STEPS = 12
+MAX_TOOL_ROWS = 20               # keep tool output short to save tokens
+
+DISCLAIMER = (
+    "Educational project with synthetic data. Not official banking policy or advice."
+)
+
+
+def require_api_key() -> str:
+    """Fail early with a clear message instead of a cryptic API error."""
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY is missing. Copy .env.example to .env and add your key.")
+    return GROQ_API_KEY
