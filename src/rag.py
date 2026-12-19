@@ -160,6 +160,14 @@ class PolicyRetriever:
         ]
 
 
+    def file_chunks(self, file: str) -> list[dict]:
+        """All chunks of one policy file, in order (used as a fallback for known categories)."""
+        res = self.col.get(where={"file": file})
+        rows = sorted(zip(res["ids"], res["documents"], res["metadatas"]), key=lambda r: int(r[0].rsplit("::", 1)[-1]))
+        return [{"text": d, "file": m["file"], "title": m["title"], "rules": m["rules"], "score": None}
+                for _, d, m in rows]
+
+
 @lru_cache(maxsize=2)
 def get_retriever(name: str = DEFAULT_INDEX) -> PolicyRetriever:
     """Use this in the app: loads once per process."""

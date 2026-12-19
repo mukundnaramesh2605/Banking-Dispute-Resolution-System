@@ -118,30 +118,30 @@ def find_duplicate_charges(customer_id: str, merchant: str | None = None) -> dic
 
 # ---------- Tool 4 ----------
 def get_customer_history(customer_id: str, as_of: str | None = None) -> dict:
-    """Get a customer's profile and past disputes: total disputes, how many were approved
-    or rejected, rejected disputes in the last 12 months, and whether they are a repeat
-    disputer (3 or more rejected in 12 months, policy HV-1.3, which means escalate)."""
+    """Get a customer's profile and past disputes: total disputes, disputes and rejected
+    disputes in the last 12 months, and whether they are a repeat disputer (3 or more
+    rejected in 12 months, policy HV-1.3, which means escalate)."""
     cid = _clean_id(customer_id)
     profile = _rows("SELECT * FROM customers WHERE customer_id = ?", (cid,))
     if not profile:
         return {"found": False, "customer_id": cid, "note": "No customer with this ID exists."}
 
-    ref = date.fromisoformat(_clean_date(as_of) or date.today().isoformat())
+    ref = date.fromisoformat(_clean_date(as_of) or config.today())
     since = (ref - timedelta(days=config.REPEAT_WINDOW_DAYS)).isoformat()
     disputes = _rows(
         "SELECT dispute_id, txn_id, dispute_date, reason, outcome FROM disputes "
         "WHERE customer_id = ? ORDER BY dispute_date DESC",
         (cid,),
     )
-    rejected_recent = sum(
-        1 for d in disputes if d["outcome"] == "rejected" and since <= d["dispute_date"] <= ref.isoformat()
-    )
+    recent = [d for d in disputes if since <= d["dispute_date"] <= ref.isoformat()]
+    rejected_recent = sum(1 for d in recent if d["outcome"] == "rejected")
     return {
         "found": True,
         **profile[0],
         "total_disputes": len(disputes),
         "approved": sum(d["outcome"] == "approved" for d in disputes),
         "rejected": sum(d["outcome"] == "rejected" for d in disputes),
+        "disputes_last_12_months": len(recent),
         "rejected_last_12_months": rejected_recent,
         "is_repeat_disputer": rejected_recent >= config.REPEAT_REJECTED_LIMIT,
         "recent_disputes": disputes[:5],

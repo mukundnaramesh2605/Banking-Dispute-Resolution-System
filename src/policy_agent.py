@@ -105,6 +105,32 @@ def answer_policy(question: str, retriever=None, llm=None, k: int = config.TOP_K
     )
 
 
+CATEGORY_WORDS = {
+    "duplicate": "duplicate charge, charged twice",
+    "fraud": "unauthorized fraud card transaction",
+    "wrong_amount": "wrong amount charged",
+    "not_received": "goods or service not received",
+}
+
+
+def policy_for_case(category: str, message: str, summary: str = "", retriever=None, llm=None) -> PolicyResult:
+    """Agentic policy search on the customer's own complaint. For a known card-dispute
+    category, if the search is weak, fall back to that category's policy file plus HV-1."""
+    from src.supervisor import CATEGORY_POLICY
+
+    if category not in CATEGORY_WORDS:
+        return answer_policy(message, retriever=retriever, llm=llm)
+    res = answer_policy(f"{CATEGORY_WORDS[category]}: {summary or message}", retriever=retriever, llm=llm)
+    if res.covered:
+        return res
+    if retriever is None:
+        from src.rag import get_retriever
+        retriever = get_retriever()
+    chunks = retriever.file_chunks(CATEGORY_POLICY[category]) + retriever.file_chunks("high_value_and_repeat_cases.pdf")
+    return PolicyResult(covered=True, answer="Loaded the category policy directly (search was weak).",
+                        sources=[CATEGORY_POLICY[category]], chunks=chunks, attempts=res.attempts, error=res.error)
+
+
 if __name__ == "__main__":
     import sys
     q = " ".join(sys.argv[1:]) or "What counts as a duplicate charge?"

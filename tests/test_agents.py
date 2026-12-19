@@ -1,0 +1,191 @@
+"""Offline tests for the Supervisor classifier, Investigator loop, Risk rules and Reply check."""
+import json
+
+from langchain_core.messages import AIMessage
+
+from src import config
+from src.investigator import Facts, investigate, run_agent_loop
+from src.reply import is_safe, write_reply
+from src.risk import RiskResult, assess, check_rules
+from src.supervisor import Classification, classify_complaint
+
+
+class Scripted:
+    """Fake chat model: returns the given messages in order."""
+
+    def __init__(self, replies):
+        self.replies, self.seen = list(replies), []
+
+    def invoke(self, msgs):
+        self.seen.append(msgs)
+        r = self.replies.pop(0)
+        return r if isinstance(r, AIMessage) else AIMessage(content=r)
+
+
+def call(name, args, i=0):
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"c{i}"}])
+
+
+# ---------- Supervisor ----------
+def test_classifier_typed_txn_id_wins_over_llm():
+    llm = Scripted([json.dumps({"category": "fraud", "txn_id": "T0001", "merchant": "MYNTRA", "amount": "2,340"})])
+    c = classify_complaint("I did not make this payment. Transaction ID T0890.", llm=llm)
+    assert c.category == "fraud" and c.txn_id == "T0890" and c.merchant == "Myntra" and c.amount == 2340
+
+
+def test_classifier_unknown_category_becomes_other():
+    c = classify_complaint("hello", llm=Scripted([json.dumps({"category": "banana"})]))
+    assert c.category == "other"
+
+
+def test_classifier_empty_message():
+    assert classify_complaint("   ").category == "other"
+
+
+# ---------- Investigator ----------
+def test_agent_loop_runs_tools_and_logs_them():
+    llm = Scripted([call("get_transaction", {"txn_id": "T0890"}), call("check_merchant", {"merchant": "Myntra"}, 1),
+                    '{"txn_id": "T0890", "summary": "found it"}'])
+    calls, summary, err = run_agent_loop("C003", "not my payment T0890", {}, llm=llm)
+    assert [c.tool for c in calls] == ["get_transaction", "check_merchant"] and "T0890" in summary and err is None
+
+
+def test_agent_loop_respects_tool_limit():
+    llm = Scripted([call("check_merchant", {"merchant": "Ola"}, i) for i in range(10)])
+    calls, _, _ = run_agent_loop("C016", "x", {}, llm=llm, max_calls=3)
+    assert len(calls) == 3
+
+
+def test_agent_cannot_read_another_customers_data():
+    llm = Scripted([call("get_customer_history", {"customer_id": "C041"}), '{"txn_id": null}'])
+    calls, _, _ = run_agent_loop("C003", "x", {}, llm=llm)
+    assert calls[0].result["customer_id"] == "C003"
+
+
+def test_bad_tool_args_do_not_crash():
+    llm = Scripted([call("get_transaction", {"wrong_arg": 1}), call("no_such_tool", {}, 1), '{"txn_id": null}'])
+    calls, _, _ = run_agent_loop("C003", "x", {}, llm=llm)
+    assert all("error" in c.result for c in calls)
+
+
+def test_agent_finishes_with_submit_findings():
+    llm = Scripted([call("get_transaction", {"txn_id": "T0890"}),
+                    call("submit_findings", {"txn_id": "T0890", "summary": "found"}, 1)])
+    calls, summary, err = run_agent_loop("C003", "x", {}, llm=llm)
+    assert len(calls) == 1 and json.loads(summary)["txn_id"] == "T0890" and err is None
+
+
+def test_groq_tool_use_failed_is_recovered_and_calls_kept():
+    # Real Groq error seen in testing: the model called a tool named "JSON" at the end
+    class FailsAtEnd(Scripted):
+        def invoke(self, msgs):
+            if not self.replies:
+                raise RuntimeError("""Error code: 400 - {'error': {'message': "Tool call validation failed: attempted to call tool 'JSON' which was not in request.tools", 'type': 'invalid_request_error', 'code': 'tool_use_failed', 'failed_generation': '{"name": "JSON", "arguments": {"txn_id": "T0984", "summary": "Ola charge identified"}}'}}""")
+            return super().invoke(msgs)
+
+    llm = FailsAtEnd([call("get_transaction", {"txn_id": "T0984"}), call("check_merchant", {"merchant": "Ola"}, 1)])
+    calls, summary, err = run_agent_loop("C016", "x", {}, llm=llm)
+    assert len(calls) == 2 and err is None and json.loads(summary)["txn_id"] == "T0984"
+
+
+def test_other_llm_error_keeps_calls_and_reports():
+    class FailsAtEnd(Scripted):
+        def invoke(self, msgs):
+            if not self.replies:
+                raise RuntimeError("Error code: 429 rate limit")
+            return super().invoke(msgs)
+
+    calls, _, err = run_agent_loop("C016", "x", {}, llm=FailsAtEnd([call("check_merchant", {"merchant": "Ola"})]))
+    assert len(calls) == 1 and "after 1 tool calls" in err
+
+
+def test_investigation_survives_llm_failure():
+    class Down:
+        def invoke(self, m):
+            raise RuntimeError("429")
+
+    cls = Classification(category="fraud", txn_id="T0890")
+    inv = investigate("C003", "not mine T0890", cls, llm=Down())
+    assert inv.error and inv.facts.txn_identified and any(c.by == "auto" for c in inv.tool_calls)
+
+
+def test_txn_of_another_customer_is_not_used():
+    inv = investigate("C003", "x", Classification(category="fraud", txn_id="T0001"), llm=Scripted(['{"txn_id": null}']))
+    assert not inv.facts.txn_identified
+
+
+# ---------- Risk ----------
+def fact(**kw):
+    base = dict(customer_found=True, txn_identified=True, amount=900.0, merchant="Myntra", trust_level="trusted",
+                card_present=False, days_since_txn=10)
+    return Facts(**{**base, **kw})
+
+
+def test_llm_cannot_approve_high_amount():
+    r = assess("fraud", "x", fact(amount=45000.0), "policy", llm=Scripted([
+        json.dumps({"decision": "approve", "confidence": 0.99, "reason": "looks fine"})]))
+    assert r.decision == "escalate" and r.llm_decision == "approve" and "HV-1.1" in r.reason
+
+
+def test_llm_cannot_approve_repeat_disputer():
+    hits = check_rules("fraud", fact(is_repeat_disputer=True, rejected_12m=3))
+    assert any(h.rule == "HV-1.3" and h.decision == "escalate" for h in hits)
+
+
+def test_llm_approve_blocked_when_conditions_not_met():
+    # not_received with no merchant contact: rule GN-1.2 forces need_info
+    r = assess("not_received", "never came", fact(merchant_contacted=False), "policy",
+               llm=Scripted([json.dumps({"decision": "approve", "confidence": 0.9, "reason": "ok"})]))
+    assert r.decision == "need_info" and r.missing_info
+
+
+def test_risk_survives_llm_failure():
+    class Down:
+        def invoke(self, m):
+            raise RuntimeError("timeout")
+
+    r = assess("fraud", "x", fact(amount=45000.0), "policy", llm=Down())
+    assert r.decision == "escalate" and r.error
+
+
+def test_high_priority_above_25000():
+    r = assess("fraud", "x", fact(amount=30000.0), "p", llm=Scripted(['{"decision":"escalate","confidence":0.9}']))
+    assert r.priority == "high"
+
+
+# ---------- Reply ----------
+def rr(decision, **kw):
+    return RiskResult(decision=decision, confidence=0.9, reason="r", policy_files=[], **kw)
+
+
+def test_unsafe_promise_is_replaced():
+    out = write_reply(rr("escalate"), "fraud", llm=Scripted(["Good news, your money will be refunded tomorrow."]))
+    assert out["source"] == "template" and "refunded" not in out["text"]
+
+
+def test_safe_reply_kept():
+    out = write_reply(rr("need_info", missing_info=["a receipt"]), "wrong_amount",
+                      llm=Scripted(["Please send us a receipt so we can check. DisputeDesk Support"]))
+    assert out["source"] == "llm"
+
+
+def test_reply_falls_back_on_api_error():
+    class Down:
+        def invoke(self, m):
+            raise RuntimeError("429")
+
+    out = write_reply(rr("need_info", missing_info=["the transaction ID"]), "fraud", llm=Down())
+    assert out["source"] == "template" and "transaction ID" in out["text"]
+
+
+def test_promise_detector():
+    assert not is_safe("Your refund has been approved.", "need_info")
+    assert is_safe("Your refund has been approved.", "approve")
+    assert is_safe("We have sent your case for review.", "escalate")
+
+
+def test_weak_policy_search_does_not_block_a_clear_card_case():
+    # Regression: a weak policy search used to force "escalate" on a clear Rs. 420 Ola fraud case
+    r = assess("fraud", "didnt book any ola ride", fact(merchant="Ola", amount=420.0), "policy",
+               policy_covered=False, llm=Scripted(['{"decision":"need_info","confidence":0.6,"reason":"ask card"}']))
+    assert r.decision == "approve"

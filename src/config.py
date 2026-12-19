@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
 # ---------- Paths ----------
-DATA_DIR = ROOT / "source files"
+DATA_DIR = Path(os.getenv("DATA_DIR", ROOT / "source files"))
 DB_PATH = Path(os.getenv("DB_PATH", DATA_DIR / "database" / "bank.db"))
 POLICY_DIR = DATA_DIR / "policies"
 IMAGE_DIR = DATA_DIR / "proof_images"
@@ -46,9 +46,22 @@ HIGH_PRIORITY_LIMIT = 25_000     # HV-1.2
 REPEAT_REJECTED_LIMIT = 3        # HV-1.3: 3+ rejected disputes in 12 months -> escalate
 REPEAT_WINDOW_DAYS = 365
 
+GOODS_NOT_RECEIVED_LIMIT = 5_000  # GN-1.5
+DISPUTE_WINDOW_DAYS = 60          # RT-1.1
+FREQUENT_DISPUTES_12M = 4         # note "frequent complainer" in the risk notes (not a decision rule)
+
+# "Today" for date rules. Set REFERENCE_DATE=YYYY-MM-DD in .env to make runs repeatable.
+REFERENCE_DATE = os.getenv("REFERENCE_DATE", "")
+
+
+def today() -> str:
+    from datetime import date
+    return REFERENCE_DATE or date.today().isoformat()
+
+
 # ---------- Agent limits ----------
 MAX_TOOL_CALLS = 6
-MAX_GRAPH_STEPS = 12
+MAX_GRAPH_STEPS = 16          # a full case with image + human review takes 13
 MAX_TOOL_ROWS = 20               # keep tool output short to save tokens
 
 DISCLAIMER = (
