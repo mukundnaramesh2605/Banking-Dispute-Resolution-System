@@ -1,0 +1,25 @@
+merchant,category,trust_level
+Swiggy,Food,trusted
+Zomato,Food,trusted
+Amazon,Shopping,trusted
+Flipkart,Shopping,trusted
+Myntra,Shopping,trusted
+BigBasket,Grocery,trusted
+Uber,Travel,trusted
+Ola,Travel,trusted
+IRCTC,Travel,trusted
+Netflix,Subscription,trusted
+Spotify,Subscription,trusted
+Reliance Digital,Electronics,trusted
+Croma,Electronics,trusted
+Apollo Pharmacy,Health,trusted
+BookMyShow,Entertainment,trusted
+Airtel,Telecom,trusted
+Jio,Telecom,trusted
+Decathlon,Sports,trusted
+QuickMart Ltd,Unknown,unknown
+XYZ Global Traders,Unknown,unknown
+Globex Online,Unknown,unknown
+Nova Gadgets,Unknown,unknown
+Prime Deals Hub,Unknown,unknown
+Lucky Sky Gaming,Gaming,risky

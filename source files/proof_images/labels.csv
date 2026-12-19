@@ -1,0 +1,41 @@
+image_file,image_type,merchant,amount,date,txn_id,quality,matches_database
+img_001.png,sms_alert,Flipkart,2899,2026-11-22,T0950,clear,yes
+img_002.png,sms_alert,QuickMart Ltd,3200,2026-11-22,T0951,clear,yes
+img_003.png,payment_screenshot,Nova Gadgets,45000,2026-11-23,T0957,clear,yes
+img_004.png,sms_alert,Ola,420,2026-11-27,T0984,tilted,yes
+img_005.png,payment_screenshot,Amazon,2150,2026-11-21,T9999,clear,no
+img_006.png,receipt,Flipkart,1299,2026-11-14,T0903,clear,no
+img_007.png,receipt,Croma,3250,2026-11-10,T0881,clear,yes
+img_008.png,receipt,Apollo Pharmacy,860,2026-11-17,T0917,dark,no
+img_009.png,receipt,Reliance Digital,15000,2026-11-09,T0872,clear,no
+img_010.png,payment_screenshot,BookMyShow,1600,2026-11-13,T0898,clear,yes
+img_011.jpg,sms_alert,Uber,780,2026-11-21,T0942,blurry,yes
+img_012.png,sms_alert,Swiggy,1240,2026-11-18,T0923,clear,yes
+img_013.png,sms_alert,Croma,6195,2026-09-16,T0587,clear,yes
+img_014.jpg,sms_alert,Ola,1224,2026-11-21,T0935,clear,yes
+img_015.png,sms_alert,Amazon,3040,2026-09-25,T0635,clear,no
+img_016.png,sms_alert,Apollo Pharmacy,1058,2026-11-02,T0829,clear,yes
+img_017.jpg,sms_alert,BookMyShow,1741,NOT_FOUND,T0827,missing_detail,yes
+img_018.png,sms_alert,Reliance Digital,8089,2026-10-04,NOT_FOUND,missing_detail,yes
+img_019.png,sms_alert,BookMyShow,757,2026-10-15,T0738,clear,yes
+img_020.jpg,sms_alert,Myntra,1664,2026-09-22,T0618,clear,yes
+img_021.png,payment_screenshot,Airtel,946,2026-09-01,T0514,clear,yes
+img_022.png,payment_screenshot,Globex Online,5600,2026-10-20,T0771,clear,yes
+img_023.jpg,payment_screenshot,Flipkart,4553,2026-10-30,T0811,blurry,no
+img_024.png,payment_screenshot,Apollo Pharmacy,248,2026-10-31,T0816,clear,yes
+img_025.png,payment_screenshot,Flipkart,521,2026-10-14,T0733,clear,yes
+img_026.jpg,payment_screenshot,Croma,8596,2026-09-15,T0578,blurry,yes
+img_027.png,payment_screenshot,Flipkart,4907,2026-10-10,T0715,tilted,yes
+img_028.png,payment_screenshot,Uber,100,2026-09-01,T0511,clear,yes
+img_029.jpg,payment_screenshot,Zomato,680,2026-11-24,T0961,clear,yes
+img_030.png,payment_screenshot,Ola,1207,2026-10-03,T0682,clear,yes
+img_031.png,receipt,BookMyShow,1065,2026-11-17,T0913,clear,yes
+img_032.jpg,receipt,Netflix,649,2026-11-23,T0956,clear,yes
+img_033.png,receipt,Netflix,649,2026-11-26,T0977,blurry,yes
+img_034.png,receipt,Apollo Pharmacy,2153,2026-09-09,T0553,clear,no
+img_035.jpg,receipt,Netflix,349,2026-10-24,T0790,clear,no
+img_036.png,receipt,Myntra,913,2026-09-28,T0664,dark,yes
+img_037.png,receipt,Apollo Pharmacy,122,2026-11-09,T0868,clear,yes
+img_038.jpg,receipt,Airtel,443,2026-10-27,T0800,clear,yes
+img_039.png,receipt,BookMyShow,1266,2026-09-16,T0588,clear,yes
+img_040.png,receipt,Swiggy,1134,2026-11-26,T0976,tilted,yes
