@@ -24,3 +24,4 @@ TestResults.xml
 Project Docs/*
 
 .venv/*
+.env
