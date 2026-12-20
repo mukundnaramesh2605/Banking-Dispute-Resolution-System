@@ -14,6 +14,9 @@ POLICY_DIR = DATA_DIR / "policies"
 IMAGE_DIR = DATA_DIR / "proof_images"
 TEST_COMPLAINTS = DATA_DIR / "test_complaints.csv"
 POLICY_QUESTIONS = DATA_DIR / "policy_questions.csv"
+EVALS_DIR = ROOT / "evals"                     # eval sets we wrote (the course's sets stay in source files/)
+GOLDEN_SET = Path(os.getenv("GOLDEN_SET", EVALS_DIR / "golden_set.csv"))
+GUARD_ATTACKS = EVALS_DIR / "guard_attacks.csv"
 
 ARTIFACTS = ROOT / "artifacts"            # generated files, git-ignored
 CHROMA_DIR = ARTIFACTS / "chroma_db"

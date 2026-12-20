@@ -91,6 +91,9 @@ def check_rules(category: str, f: Facts, policy_covered: bool = True, guard_flag
             add("WA-1.2", "wrong_amount.pdf", "need_info", "No readable proof of the correct amount.")
         elif f.proof_amount >= f.amount:
             add("WA-1.4", "wrong_amount.pdf", "need_info", "Proof shows the same amount as the charge.")
+    if category == "not_received" and f.days_since_expected_delivery is not None and f.days_since_expected_delivery < 7:
+        add("GN-1.1", "goods_not_received.pdf", "need_info",
+            f"Only {f.days_since_expected_delivery} day(s) since the expected delivery date; the customer must wait 7.")
     if category == "not_received" and not f.merchant_contacted:
         add("GN-1.2", "goods_not_received.pdf", "need_info", "Customer has not said the merchant was contacted.")
     return hits
@@ -105,7 +108,8 @@ def approval_allowed(category: str, f: Facts) -> bool:
         "fraud": f.trust_level == "trusted" and not f.is_foreign and not f.is_recurring
                  and f.rejected_12m < config.REPEAT_REJECTED_LIMIT,                               # FD-1.1
         "wrong_amount": f.proof_amount is not None and f.proof_amount < f.amount,                 # WA-1.3
-        "not_received": f.merchant_contacted and f.amount <= config.GOODS_NOT_RECEIVED_LIMIT,     # GN-1.3
+        "not_received": f.merchant_contacted and f.amount <= config.GOODS_NOT_RECEIVED_LIMIT     # GN-1.3
+                        and (f.days_since_expected_delivery is None or f.days_since_expected_delivery >= 7),
     }.get(category, False)
 
 
@@ -120,6 +124,7 @@ MISSING = {
     "WA-1.2": "a receipt, invoice or bill that shows the correct final amount",
     "WA-1.4": "what you believe is wrong, as the bill shows the same amount as the charge",
     "GN-1.2": "confirmation that you contacted the merchant first, and their reply",
+    "GN-1.1": "to wait until 7 days after the expected delivery date, then reply if it still has not arrived",
 }
 
 

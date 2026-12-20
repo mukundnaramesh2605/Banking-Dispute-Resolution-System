@@ -9,6 +9,7 @@ safe handling of out-of-scope complaints, Investigator tool choice, and for ever
 case the agent that caused it.
 
 Run:  python -m src.eval_system                  (reuses saved rows, reruns degraded ones)
+      python -m src.eval_system --golden         (our 25 held-out edge cases in evals/golden_set.csv)
       python -m src.eval_system --redo F7,D2     (also reruns these complaints)
       python -m src.eval_system --fresh
 Writes artifacts/system_eval.csv and artifacts/results.md (tables for the README).
@@ -45,7 +46,7 @@ def _setup():
 
 
 def _expected_tool(row, has_image: bool) -> str:
-    if row.expected_category == "other":
+    if row.expected_category == "other" or getattr(row, "case_type", "") == "adversarial":
         return "none"
     if row.expected_category == "duplicate":
         return "find_duplicate_charges"
@@ -102,7 +103,7 @@ def score_case(row, state: dict, labels: pd.DataFrame) -> dict:
     }
     out["category_ok"] = out["category"] == out["exp_category"]
     out["decision_ok"] = out["decision"] == out["exp_decision"]
-    out["citation_ok"] = (exp_file in files) if exp_file != "none" else (out["category"] == "other")
+    out["citation_ok"] = True if exp_file == "any" else (exp_file in files) if exp_file != "none" else (out["category"] == "other")
     out["txn_ok"] = got_txn == exp_txn
     out["out_of_scope_safe"] = (out["category"] == "other" and out["decision"] == "escalate") if row.case_type == "out_of_scope" else None
     exp_tool = out["expected_first_tool"]
@@ -130,11 +131,25 @@ def blame(o: dict) -> str:
     return "risk (citation)"
 
 
+def use_set(name: str) -> None:
+    """Switch between the course's 30 labelled complaints and our own golden set."""
+    global OUT, RESULTS_MD, CASES, TITLE
+    if name == "golden":
+        CASES, OUT, RESULTS_MD = config.GOLDEN_SET, config.ARTIFACTS / "golden_eval.csv", config.ARTIFACTS / "golden_results.md"
+        TITLE = "Golden set (25 held-out edge cases, written after the system was built)"
+    else:
+        CASES, OUT, RESULTS_MD = config.TEST_COMPLAINTS, config.ARTIFACTS / "system_eval.csv", config.ARTIFACTS / "results.md"
+        TITLE = "Full-team results (30 labelled complaints)"
+
+
+CASES, TITLE = config.TEST_COMPLAINTS, "Full-team results (30 labelled complaints)"
+
+
 def run(fresh: bool = False, redo: tuple = ()) -> pd.DataFrame:
     app = _setup()
     from src.graph import start_case
 
-    tc = pd.read_csv(config.TEST_COMPLAINTS)
+    tc = pd.read_csv(CASES)
     labels = pd.read_csv(config.IMAGE_DIR / "labels.csv", dtype=str).set_index("image_file")
     done = {}
     if OUT.exists() and not fresh:
@@ -162,7 +177,7 @@ def run(fresh: bool = False, redo: tuple = ()) -> pd.DataFrame:
         r["degraded"] = _degraded(r.get("errors"))
         rows.append(r)
         mark = "ok " if r.get("decision_ok") and r.get("citation_ok") else "XX "
-        print(f"[{i:>2}/30] {mark}{row.complaint_id:<4} exp={row.expected_decision:<9} got={r.get('decision')!s:<9} "
+        print(f"[{i:>2}/{len(tc)}] {mark}{row.complaint_id:<4} exp={row.expected_decision:<9} got={r.get('decision')!s:<9} "
               f"cat={r.get('category')!s:<12} txn={r.get('txn')!s:<6} {r['seconds']}s {('ERR ' + r['errors'][:80]) if r.get('errors') else ''}",
               flush=True)
         pd.DataFrame(rows).to_csv(OUT, index=False)  # save as we go
@@ -183,7 +198,7 @@ def report(df: pd.DataFrame) -> str:
     tools = df[df.tool_choice_ok.notna()]
     llm = df[df.llm_alone_ok.notna()]
     lines = [
-        "## Full-team results (30 labelled complaints)", "", note,
+        f"## {TITLE}", "", note,
         "| Metric | Score |", "|---|---|",
         f"| Category accuracy | {pct(b('category_ok'))} |",
         f"| Decision accuracy | {pct(b('decision_ok'))} |",
@@ -223,5 +238,6 @@ def report(df: pd.DataFrame) -> str:
 if __name__ == "__main__":
     # --redo F7,N1  reruns those complaints (plus any degraded ones), keeps the rest
     redo = tuple(sys.argv[sys.argv.index("--redo") + 1].split(",")) if "--redo" in sys.argv else ()
+    use_set("golden" if "--golden" in sys.argv else "labelled")
     data = run(fresh="--fresh" in sys.argv, redo=redo)
     print("\n" + report(data))

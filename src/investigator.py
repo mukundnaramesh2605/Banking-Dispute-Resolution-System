@@ -57,6 +57,8 @@ class Facts(BaseModel):
     image_mismatches: list[str] = Field(default_factory=list)
     proof_amount: Optional[float] = None
     merchant_contacted: bool = False
+    expected_delivery: Optional[str] = None      # stated by the customer (GN-1.1)
+    days_since_expected_delivery: Optional[int] = None
     evidence: list[str] = Field(default_factory=list)
 
 
@@ -265,9 +267,29 @@ def _identify(customer_id: str, cls: Classification, proof: Optional[ProofDetail
         f.identify_note = "Not enough details to identify the transaction (RI-1.2)."
 
 
+DELIVERY_RE = re.compile(
+    r"(?:expected|delivery|deliver(?:ed)?|arriv(?:e|al)|due|eta)[^.]{0,30}?"
+    r"(?:on|by|for|date (?:is|was)|was|is)?\s*(\d{1,2})(?:st|nd|rd|th)?\s+"
+    r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*", re.I)
+
+
+def expected_delivery_date(message: str) -> Optional[str]:
+    """'Delivery is expected on 16 December' -> '2026-12-16' (GN-1.1 needs 7 days after it)."""
+    from src.supervisor import MONTHS
+    m = DELIVERY_RE.search(message or "")
+    if not m:
+        return None
+    return f"{config.today()[:4]}-{MONTHS[m.group(2).lower()[:3]]:02d}-{int(m.group(1)):02d}"
+
+
 def build_facts(customer_id: str, message: str, cls: Classification, proof: Optional[ProofDetails],
                 calls: list[ToolCall], llm_txn: Optional[str] = None) -> Facts:
     f = Facts(image_provided=proof is not None, merchant_contacted=bool(CONTACT_RE.search(message or "")))
+    if cls.category == "not_received" and (exp := expected_delivery_date(message)):
+        f.expected_delivery = exp
+        f.days_since_expected_delivery = (date.fromisoformat(config.today()) - date.fromisoformat(exp)).days
+        if f.days_since_expected_delivery < 7:
+            f.evidence.append(f"Expected delivery was {exp}, only {f.days_since_expected_delivery} day(s) ago (GN-1.1 needs 7).")
     hist = _auto(calls, "get_customer_history", customer_id, customer_id=customer_id)
     f.customer_found = bool(hist.get("found"))
     if f.customer_found:
