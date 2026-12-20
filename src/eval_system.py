@@ -41,8 +41,13 @@ def _setup():
     config.AUDIT_DB = config.ARTIFACTS / "eval_audit.db"
     config.REFERENCE_DATE = "2026-12-19"
     from langgraph.checkpoint.memory import MemorySaver
-    from src.graph import build_graph
-    return build_graph(MemorySaver())
+    from src import graph
+    from src.reply import template
+    # The reply text is not scored here, so use the safe templates and save ~1 LLM request per case
+    # for the free-tier daily limit. The app still writes replies with the LLM.
+    graph.DEPS.write_reply = lambda r, cat, decision=None: {"text": template(r, cat, decision), "source": "template",
+                                                           "note": "eval: template reply"}
+    return graph.build_graph(MemorySaver())
 
 
 def _expected_tool(row, has_image: bool) -> str:

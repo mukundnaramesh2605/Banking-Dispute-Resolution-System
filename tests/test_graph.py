@@ -132,3 +132,17 @@ def test_resume_with_bad_action(app):
     res = graph.start_case("C014", "big payment not mine", app=app)
     with pytest.raises(ValueError, match="approve, reject or need_info"):
         graph.resume_case(res["case_id"], "yes", app=app)
+
+
+def test_classifier_fallback_is_recorded_as_error(app, monkeypatch):
+    # a silent fallback once hid 25 degraded golden cases from the eval
+    monkeypatch.setattr(graph.DEPS, "classify", lambda m: Classification(category="fraud", summary="(rule-based: LLM unavailable: 429)"))
+    res = graph.start_case("C016", "didnt book any ola ride", app=app)
+    assert any("Classifier LLM failed" in e for e in res["state"]["errors"])
+
+
+def test_vision_api_failure_is_recorded(app, monkeypatch):
+    monkeypatch.setattr(graph.DEPS, "extract_proof", lambda p: {"ok": False, "details": None,
+                                                                "error": "Could not read the image: Error code: 429"})
+    res = graph.start_case("C016", "see screenshot", image_path="x.png", app=app)
+    assert any("Vision LLM failed" in e for e in res["state"]["errors"])

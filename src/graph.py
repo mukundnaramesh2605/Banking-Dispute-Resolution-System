@@ -88,6 +88,9 @@ def supervisor_node(state: CaseState) -> dict:
         else:
             update.update(_safe("supervisor", lambda: {"classification": DEPS.classify(msg).model_dump()}, state,
                                 {"classification": Classification(category="other", summary="Classifier failed").model_dump()}))
+            summ = (update.get("classification") or {}).get("summary") or ""
+            if summ.startswith("(rule-based"):  # the LLM was unavailable: say so, so evals and the trace show it
+                update["errors"] = update.get("errors", []) + [f"Classifier LLM failed, used rule-based classification {summ}"]
         update["memory"] = audit.customer_cases(state["customer_id"], exclude=state["case_id"])
     merged = {**state, **update}
     update["next"] = route(merged)
@@ -121,7 +124,10 @@ def vision_node(state: CaseState) -> dict:
     def run():
         res = DEPS.extract_proof(state["image_path"])
         d = res["details"]
-        return {"vision": {"ok": res["ok"], "details": d.model_dump() if d else None, "error": res["error"]}}
+        out = {"vision": {"ok": res["ok"], "details": d.model_dump() if d else None, "error": res["error"]}}
+        if not res["ok"] and str(res["error"]).startswith("Could not read the image"):
+            out["errors"] = [f"Vision LLM failed: {res['error'][:200]}"]
+        return out
     return {**_safe("vision", run, state, {"vision": {"ok": False, "details": None, "error": "Vision failed"}}),
             **_step(state, "vision")}
 
@@ -150,7 +156,12 @@ def investigator_node(state: CaseState) -> dict:
 
 def policy_node(state: CaseState) -> dict:
     cls = state["classification"]
-    run = lambda: {"policy": DEPS.policy(cls["category"], state["message"], cls.get("summary", "")).model_dump()}
+    def run():
+        res = DEPS.policy(cls["category"], state["message"], cls.get("summary", ""))
+        out = {"policy": res.model_dump()}
+        if res.error:
+            out["errors"] = [f"Policy LLM failed: {res.error[:200]}"]
+        return out
     fallback = {"policy": {"covered": False, "answer": "", "sources": [], "rules": [], "chunks": [], "attempts": []}}
     return {**_safe("policy", run, state, fallback), **_step(state, "policy")}
 

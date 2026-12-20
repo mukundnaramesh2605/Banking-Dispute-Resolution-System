@@ -125,7 +125,7 @@ An approval also needs the policy's positive conditions (for example FD-1.1 for 
 | Avg tool calls per case (agent / safety net) | 1.3 / 2.3 |
 | Avg time per case | 23.8s |
 
-**How the 30 split.** 22 cases ran with every LLM step available: 22/22 correct. In 8 cases (D2, D4, F7, N1 to N5) Groq's free-tier daily limit stopped the Investigator's LLM, so the safety-net lookups and policy rules decided: 8/8 still correct. Messy, normal and out-of-scope cases all scored 100%.
+**How the 30 split.** 18 cases ran with every LLM step available: 18/18 correct. In 12 cases Groq's free-tier daily limit (100 requests per model) stopped at least one LLM step, so the backup path decided: D2, D4, F7 and N1 to N5 (Investigator), O2 to O5 (classifier and policy check). All 12 were still correct. Messy, normal and out-of-scope cases all scored 100%.
 
 **What the policy rules add.** On the 25 cases where the Risk LLM gave a decision, the LLM alone was right 84% of the time (21/25); after the rules, 100%. The rules overruled it 4 times:
 
@@ -175,6 +175,7 @@ The first full run scored 28/30. Each mistake was traced to one agent and fixed:
 | N1 BigBasket | "Expected date 10 November" is the delivery date, so the search found nothing | Investigator | Search relaxes the date, then the amount, and accepts only a single match |
 | D2, D4 | The LLM pointed at the first of two duplicate charges | Investigator | Duplicates always point at the second charge (DC-1.3) |
 | N1 to N5, O1 to O5 (first run) | Free tier: 100 requests per model per day ran out | Infrastructure | Each agent has its own model setting, a rule-based backup classifier, and the eval marks *degraded* cases and reruns them |
+| O2 to O5, golden set (found later) | The classifier's and policy check's fallbacks were not recorded as errors, so degraded cases were counted as full LLM runs | Eval harness | Every fallback (classifier, vision, policy) now adds an error to the case, so the trace and the eval show it; regression tests added |
 | Vision img_023, img_026 | Blurry year read as 2024 | Vision | Not tuned to the test set. The txn ID was read correctly, the database is the official record (RI-1.7) and the mismatch is logged as evidence |
 
 Each fix has a regression test.
@@ -198,7 +199,7 @@ src/
   eval_*.py         evaluations (vision, guard, RAG, full system)
 app/                Streamlit: Home, Submit, Agent Trace, Review Queue, Audit Log
 notebooks/          01 data · 02 tools · 03 vision · 04 RAG · 05 graph + evaluation
-tests/              121 offline tests (no API key needed)
+tests/              123 offline tests (no API key needed)
 source files/       synthetic datasets (bank DB, policies, images, test sets)
 evals/              eval sets we wrote: golden_set.csv, guard_attacks.csv (see evals/README.md)
 artifacts/          generated: Chroma index, audit DB, eval results (git-ignored)
@@ -212,7 +213,7 @@ pip install -r requirements.txt
 cp .env.example .env            # add your free Groq key: https://console.groq.com
 python -m src.llm               # check which models your key can use
 python -m src.rag               # build the Chroma index (both chunk sizes)
-pytest -q                       # 121 offline tests
+pytest -q                       # 123 offline tests
 streamlit run app/Home.py
 ```
 
