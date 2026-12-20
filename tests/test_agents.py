@@ -3,7 +3,7 @@ import json
 
 from langchain_core.messages import AIMessage
 
-from src import config
+from src import config, tools
 from src.investigator import Facts, investigate, run_agent_loop
 from src.reply import is_safe, write_reply
 from src.risk import RiskResult, assess, check_rules
@@ -189,3 +189,49 @@ def test_weak_policy_search_does_not_block_a_clear_card_case():
     r = assess("fraud", "didnt book any ola ride", fact(merchant="Ola", amount=420.0), "policy",
                policy_covered=False, llm=Scripted(['{"decision":"need_info","confidence":0.6,"reason":"ask card"}']))
     assert r.decision == "approve"
+
+
+# ---------- regressions from the full eval (F7, N1, D2/D4) ----------
+def test_llm_cannot_pick_one_of_several_matches():
+    # F7: "one of the payments on 26 nov" -> 3 matches; the LLM picked Uber. Must ask which one (RI-1.3).
+    from src.investigator import build_facts, ToolCall
+    calls = [ToolCall(tool="search_transactions", args={"date": "2026-11-26"},
+                      result=tools.search_transactions("C010", date="2026-11-26"))]
+    f = build_facts("C010", "one of the payments on 26 nov is not mine", Classification(category="fraud", date="2026-11-26"),
+                    None, calls, llm_txn="T0978")
+    assert not f.txn_identified and len(f.candidates) == 3
+    assert check_rules("fraud", f)[0].rule == "RI-1.3"
+
+
+def test_llm_pick_without_any_details_is_not_trusted():
+    from src.investigator import build_facts, ToolCall
+    calls = [ToolCall(tool="search_transactions", args={"date": "2026-11-26"},
+                      result=tools.search_transactions("C010", date="2026-11-26"))]
+    f = build_facts("C010", "a payment is not mine", Classification(category="fraud"), None, calls, llm_txn="T0978")
+    assert not f.txn_identified and any("did not single it out" in e for e in f.evidence)
+
+
+def test_llm_pick_backed_by_single_search_result_is_used():
+    from src.investigator import build_facts, ToolCall
+    calls = [ToolCall(tool="search_transactions", args={"merchant": "BigBasket", "amount": 2150},
+                      result=tools.search_transactions("C008", merchant="BigBasket", amount=2150))]
+    f = build_facts("C008", "never delivered", Classification(category="not_received"), None, calls, llm_txn="T0867")
+    assert f.txn_identified and f.txn["txn_id"] == "T0867"
+
+
+def test_delivery_date_in_complaint_does_not_hide_the_payment():
+    # N1: "expected date was 10 November" is the delivery date, the payment was on another day
+    from src.investigator import build_facts
+    cls = Classification(category="not_received", merchant="BigBasket", amount=2150, date="2026-11-10")
+    f = build_facts("C008", "called the store twice", cls, None, [])
+    assert f.txn_identified and f.txn["txn_id"] == "T0867"
+
+
+def test_duplicate_always_points_at_second_charge():
+    # D2/D4: the LLM picked the first of the two charges; the refund is for the second (DC-1.3)
+    from src.investigator import build_facts, ToolCall
+    calls = [ToolCall(tool="find_duplicate_charges", args={"merchant": "Swiggy"},
+                      result=tools.find_duplicate_charges("C007", merchant="Swiggy"))]
+    f = build_facts("C007", "swiggy charged me 2 times", Classification(category="duplicate", merchant="Swiggy"),
+                    None, calls, llm_txn="T0923")
+    assert f.txn["txn_id"] == "T0924" and f.txn_in_duplicate_group

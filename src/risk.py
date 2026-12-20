@@ -195,7 +195,7 @@ def assess(category: str, message: str, facts: Facts, policy_text: str, policy_c
         try:
             if llm is None:
                 from src.llm import get_llm
-                llm = get_llm(config.LARGE_MODEL).bind(response_format={"type": "json_object"})
+                llm = get_llm(config.RISK_MODEL).bind(response_format={"type": "json_object"})
             fact_view = facts.model_dump(exclude={"txn", "candidates"})
             out = parse_model_json(llm.invoke(PROMPT.format(
                 category=category, message=message[:1500],

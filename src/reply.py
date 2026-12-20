@@ -68,7 +68,7 @@ def write_reply(r: RiskResult, category: str, llm=None, decision: str | None = N
     try:
         if llm is None:
             from src.llm import get_llm
-            llm = get_llm(config.LARGE_MODEL)
+            llm = get_llm(config.REPLY_MODEL)
         text = llm.invoke(PROMPT.format(decision=decision, guidance=guidance(r, category, decision))).content.strip()
         if not text:
             raise ValueError("empty reply")

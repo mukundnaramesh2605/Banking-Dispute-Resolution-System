@@ -27,6 +27,13 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 SMALL_MODEL = os.getenv("SMALL_MODEL", "openai/gpt-oss-20b")          # supervisor, grading
 LARGE_MODEL = os.getenv("LARGE_MODEL", "openai/gpt-oss-120b")       # investigator, risk, reply
 VISION_MODEL = os.getenv("VISION_MODEL", "qwen/qwen3.8-27b")  # list current ids: python -m src.llm
+# Each agent's model can be set on its own, to spread the free-tier daily request limits
+# (about 100 requests per day per model on Groq's free tier).
+CLASSIFIER_MODEL = os.getenv("CLASSIFIER_MODEL", SMALL_MODEL)
+POLICY_MODEL = os.getenv("POLICY_MODEL", SMALL_MODEL)
+INVESTIGATOR_MODEL = os.getenv("INVESTIGATOR_MODEL", LARGE_MODEL)
+RISK_MODEL = os.getenv("RISK_MODEL", LARGE_MODEL)
+REPLY_MODEL = os.getenv("REPLY_MODEL", VISION_MODEL)   # qwen writes well and has its own quota
 GUARD_MODEL = os.getenv("GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m")
 GUARD_THRESHOLD = 0.8        # Prompt Guard score at or above this flags the input
 LLM_TEMPERATURE = 0.0

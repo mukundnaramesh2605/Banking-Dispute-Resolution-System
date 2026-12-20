@@ -74,6 +74,9 @@ transaction the customer is complaining about and to collect evidence.
   merchant, amount and/or date from the complaint or the proof image.
 - For "charged twice" complaints, call find_duplicate_charges.
 - Call check_merchant and get_customer_history.
+- Save requests: call several tools in the SAME step whenever you can.
+- If a search returns more than one possible transaction and the complaint does not say which
+  one, do NOT pick one: submit txn_id null.
 You may call at most {max_calls} lookup tools. When you are done, call submit_findings with the
 transaction ID you identified (or null) and a one-sentence summary. Always finish with submit_findings."""
 
@@ -121,7 +124,7 @@ def run_agent_loop(customer_id: str, message: str, hints: dict, llm=None,
 
     if llm is None:
         from src.llm import get_llm
-        llm = get_llm(config.LARGE_MODEL).bind_tools(tools.get_langchain_tools() + [as_tool(submit_findings)])
+        llm = get_llm(config.INVESTIGATOR_MODEL).bind_tools(tools.get_langchain_tools() + [as_tool(submit_findings)])
 
     msgs = [SystemMessage(SYSTEM.format(max_calls=max_calls)),
             HumanMessage(f"Customer ID: {customer_id}\nComplaint: {message}\n"
@@ -157,56 +160,107 @@ def run_agent_loop(customer_id: str, message: str, hints: dict, llm=None,
 # ---------- checking part (plain Python) ----------
 def _auto(calls: list[ToolCall], name: str, cust: str, **args) -> dict:
     """Reuse a result the LLM already fetched, else run the tool and log it as 'auto'."""
+    keys = set(args) - {"customer_id"}
     for c in calls:
-        if c.tool == name and all(str(c.args.get(k, "")).lower() == str(v).lower() for k, v in args.items()):
+        same_keys = set(c.args) - {"customer_id"} == keys
+        if c.tool == name and same_keys and all(str(c.args.get(k, "")).lower() == str(v).lower() for k, v in args.items()):
             return c.result
     result = _run_tool(name, args, cust)
     calls.append(ToolCall(tool=name, args=args, result=result, by="auto"))
     return result
 
 
+def _backed_by_search(tid: str, calls: list[ToolCall], category: str) -> bool:
+    """The LLM's pick only counts if one of ITS searches found exactly that one transaction
+    (or, for duplicates, that duplicate pair). Stops it from guessing among several matches."""
+    for c in calls:
+        if c.by != "llm":
+            continue
+        if c.tool == "search_transactions":
+            ids = {t["txn_id"] for t in c.result.get("transactions", [])}
+            if ids == {tid}:
+                return True
+        if c.tool == "find_duplicate_charges" and category == "duplicate":
+            if any(tid in g["txn_ids"] for g in c.result.get("duplicates", [])):
+                return True
+        if c.tool == "get_transaction" and str(c.args.get("txn_id", "")).upper() == tid:
+            return False  # looking a guess up does not make it the right one
+    return False
+
+
+def _search_ladder(customer_id: str, category: str, merchant, amount, day, calls) -> tuple[list[dict], list[str]]:
+    """Search with all details; if nothing matches, relax one detail at a time.
+    (Customers often give a delivery date or the 'correct' price instead of the charge.)"""
+    full = {k: v for k, v in (("merchant", merchant), ("amount", amount), ("date", day)) if v is not None}
+    tries = [full]
+    if "date" in full and len(full) > 1:
+        tries.append({k: v for k, v in full.items() if k != "date"})
+    if "amount" in full and len(full) > 1:
+        tries.append({k: v for k, v in full.items() if k != "amount"})
+    for args in tries:
+        if not args:
+            continue
+        found = _auto(calls, "search_transactions", customer_id, **args).get("transactions", [])
+        if found:
+            return found, list(args)
+    return [], list(full)
+
+
 def _identify(customer_id: str, cls: Classification, proof: Optional[ProofDetails],
               llm_txn: Optional[str], calls: list[ToolCall], f: Facts) -> None:
-    # 1. explicit IDs: typed by customer, read from image, or found by the LLM
-    for source, tid in (("complaint", cls.txn_id), ("image", proof.txn_id if proof else None),
-                        ("investigator", llm_txn)):
-        if not tid:
-            continue
+    def use(tid, note) -> bool:
         t = _auto(calls, "get_transaction", customer_id, txn_id=tid)
         if not t.get("found"):
-            if source == "image":
-                f.image_txn_not_found = True
-                f.evidence.append(f"The transaction ID {tid} in the image is not in our records (RI-1.8).")
-            continue
+            return False
         if t["customer_id"] != customer_id:
             f.evidence.append(f"{tid} belongs to another customer, so it was not used.")
-            continue
-        f.txn, f.identify_note = t, f"Found by transaction ID from the {source}."
+            return False
+        f.txn, f.identify_note = t, note
+        return True
+
+    # 1. IDs the customer gave: typed in the complaint, or printed on the proof image
+    if cls.txn_id and use(cls.txn_id, "Found by the transaction ID in the complaint."):
         return
+    if proof and proof.txn_id:
+        if use(proof.txn_id, "Found by the transaction ID on the proof image."):
+            return
+        if not _auto(calls, "get_transaction", customer_id, txn_id=proof.txn_id).get("found"):
+            f.image_txn_not_found = True
+            f.evidence.append(f"The transaction ID {proof.txn_id} in the image is not in our records (RI-1.8).")
 
     # 2. search by merchant / amount / date from the complaint, then from the image
     for source, merchant, amount, day in (
         ("complaint", cls.merchant, cls.amount, cls.date),
         ("image", proof.merchant if proof else None, proof.amount if proof else None, proof.date if proof else None),
     ):
-        if not any([merchant, amount, day]):
+        if not any(v is not None for v in (merchant, amount, day)):
             continue
-        args = {k: v for k, v in (("merchant", merchant), ("amount", amount), ("date", day)) if v is not None}
-        res = _auto(calls, "search_transactions", customer_id, **args)
-        found = res.get("transactions", [])
-        if not found and "amount" in args and len(args) > 1:  # amount in a wrong-amount complaint may be the "correct" one
-            args.pop("amount")
-            found = _auto(calls, "search_transactions", customer_id, **args).get("transactions", [])
+        found, used = _search_ladder(customer_id, cls.category, merchant, amount, day, calls)
+        if cls.category == "duplicate" and len(found) > 2:  # keep only same-day, same-amount pairs
+            from collections import Counter
+            key = lambda t: (t["merchant"], t["amount"], t["date"])
+            pairs = [k for k, n in Counter(map(key, found)).items() if n >= 2]
+            if len(pairs) == 1:
+                found = [t for t in found if key(t) == pairs[0]]
         ids = sorted({t["txn_id"] for t in found})
         same = len({(t["merchant"], t["amount"], t["date"]) for t in found}) == 1
         if len(ids) == 1 or (len(ids) == 2 and same and cls.category == "duplicate"):
-            f.txn = sorted(found, key=lambda t: t["txn_id"])[-1]  # for duplicates: the second charge (DC-1.3)
-            f.identify_note = f"Found by searching {', '.join(args)} from the {source}."
+            f.txn = sorted(found, key=lambda t: t["txn_id"])[-1]  # duplicates: the second charge (DC-1.3)
+            f.identify_note = f"Found by searching {', '.join(used)} from the {source}."
             return
         if len(ids) > 1:
             f.candidates = ids
             f.identify_note = f"{len(ids)} transactions match, the customer must say which one (RI-1.3)."
             return
+
+    # 3. the Investigator's own pick, only if its search found exactly that transaction
+    if llm_txn:
+        tid = str(llm_txn).strip().upper()
+        if _backed_by_search(tid, calls, cls.category):
+            if use(tid, "Found by the Investigator's search (single match)."):
+                return
+        else:
+            f.evidence.append(f"The Investigator suggested {tid}, but its search did not single it out, so it was not used.")
     if not f.identify_note:
         f.identify_note = "Not enough details to identify the transaction (RI-1.2)."
 
@@ -248,6 +302,8 @@ def build_facts(customer_id: str, message: str, cls: Classification, proof: Opti
     for g in dup.get("duplicates", []):
         if t["txn_id"] in g["txn_ids"]:
             f.duplicates_found, f.txn_in_duplicate_group, f.duplicate_txn_ids = True, True, g["txn_ids"]
+            if cls.category == "duplicate" and t["txn_id"] != g["txn_ids"][-1]:  # refund the second charge (DC-1.3)
+                f.txn = t = _auto(calls, "get_transaction", customer_id, txn_id=g["txn_ids"][-1])
             f.evidence.append(f"Duplicate confirmed: {', '.join(g['txn_ids'])} on {g['date']} for Rs. {g['amount']:,.0f}.")
 
     earlier = tools._rows(

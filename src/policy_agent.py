@@ -76,7 +76,7 @@ def answer_policy(question: str, retriever=None, llm=None, k: int = config.TOP_K
         retriever = get_retriever()
     if llm is None:
         from src.llm import get_llm
-        llm = get_llm(config.SMALL_MODEL).bind(response_format={"type": "json_object"})
+        llm = get_llm(config.POLICY_MODEL).bind(response_format={"type": "json_object"})
 
     query, attempts, all_chunks = question, [], []
     try:

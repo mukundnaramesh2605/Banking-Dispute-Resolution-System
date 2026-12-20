@@ -57,7 +57,7 @@ def classify_complaint(message: str, llm=None) -> Classification:
         return Classification(category="other", summary="Empty complaint")
     if llm is None:
         from src.llm import get_llm
-        llm = get_llm(config.SMALL_MODEL).bind(response_format={"type": "json_object"})
+        llm = get_llm(config.CLASSIFIER_MODEL).bind(response_format={"type": "json_object"})
     data = parse_model_json(llm.invoke(PROMPT.format(today=config.today(), message=message[:2000])).content)
     if data.get("category") not in CATEGORY_POLICY and data.get("category") != "other":
         data["category"] = "other"

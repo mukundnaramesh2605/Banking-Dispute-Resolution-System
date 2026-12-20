@@ -8,7 +8,8 @@ Scores: category accuracy, decision accuracy, citation correctness, transaction 
 safe handling of out-of-scope complaints, Investigator tool choice, and for every wrong
 case the agent that caused it.
 
-Run:  python -m src.eval_system            (reuses saved rows, reruns only failed ones)
+Run:  python -m src.eval_system                  (reuses saved rows, reruns degraded ones)
+      python -m src.eval_system --redo F7,D2     (also reruns these complaints)
       python -m src.eval_system --fresh
 Writes artifacts/system_eval.csv and artifacts/results.md (tables for the README).
 """
@@ -25,6 +26,13 @@ from src import config
 OUT = config.ARTIFACTS / "system_eval.csv"
 RESULTS_MD = config.ARTIFACTS / "results.md"
 PAUSE = 8.0  # seconds between complaints: each one makes ~6-10 LLM calls on the free tier
+
+
+def _degraded(errors) -> bool:
+    """True if an LLM step was unavailable (rate limit, API error) and rules had to stand in.
+    Such rows are rerun next time and reported separately, never counted as LLM results."""
+    e = errors if isinstance(errors, str) else ""
+    return any(k in e for k in ("429", "RateLimit", "rate limit", "LLM step failed", "LLM failed", "CRASH"))
 
 
 def _setup():
@@ -122,7 +130,7 @@ def blame(o: dict) -> str:
     return "risk (citation)"
 
 
-def run(fresh: bool = False) -> pd.DataFrame:
+def run(fresh: bool = False, redo: tuple = ()) -> pd.DataFrame:
     app = _setup()
     from src.graph import start_case
 
@@ -132,7 +140,7 @@ def run(fresh: bool = False) -> pd.DataFrame:
     if OUT.exists() and not fresh:
         old = pd.read_csv(OUT)
         done = {r["complaint_id"]: r for r in old.to_dict("records")
-                if not (isinstance(r.get("errors"), str) and ("429" in r["errors"] or "rate" in r["errors"].lower()))}
+                if not _degraded(r.get("errors")) and r["complaint_id"] not in redo}
     elif fresh and config.AUDIT_DB.exists():
         config.AUDIT_DB.unlink()
 
@@ -151,6 +159,7 @@ def run(fresh: bool = False) -> pd.DataFrame:
             r = {"complaint_id": row.complaint_id, "case_type": row.case_type, "errors": f"CRASH: {e}",
                  "decision_ok": False, "category_ok": False, "citation_ok": False, "blame": "crash"}
         r["seconds"] = round(time.time() - t0, 1)
+        r["degraded"] = _degraded(r.get("errors"))
         rows.append(r)
         mark = "ok " if r.get("decision_ok") and r.get("citation_ok") else "XX "
         print(f"[{i:>2}/30] {mark}{row.complaint_id:<4} exp={row.expected_decision:<9} got={r.get('decision')!s:<9} "
@@ -165,12 +174,16 @@ def run(fresh: bool = False) -> pd.DataFrame:
 
 def report(df: pd.DataFrame) -> str:
     pct = lambda s: f"{s.mean() * 100:.0f}% ({int(s.sum())}/{len(s)})" if len(s) else "-"
+    df = df.assign(degraded=df["errors"].apply(_degraded))
+    note = (f"> ⚠️ {int(df.degraded.sum())} case(s) ran with an LLM step unavailable (free-tier rate limit), "
+            f"so the rule-based fallback decided: {', '.join(df[df.degraded].complaint_id)}. Rerun the eval to retry them.\n"
+            if df.degraded.any() else "> All 30 cases ran with every LLM step available.\n")
     b = lambda c: df[c].astype(bool)
     oos = df[df.case_type == "out_of_scope"]
     tools = df[df.tool_choice_ok.notna()]
     llm = df[df.llm_alone_ok.notna()]
     lines = [
-        "## Full-team results (30 labelled complaints)", "",
+        "## Full-team results (30 labelled complaints)", "", note,
         "| Metric | Score |", "|---|---|",
         f"| Category accuracy | {pct(b('category_ok'))} |",
         f"| Decision accuracy | {pct(b('decision_ok'))} |",
@@ -208,5 +221,7 @@ def report(df: pd.DataFrame) -> str:
 
 
 if __name__ == "__main__":
-    data = run(fresh="--fresh" in sys.argv)
+    # --redo F7,N1  reruns those complaints (plus any degraded ones), keeps the rest
+    redo = tuple(sys.argv[sys.argv.index("--redo") + 1].split(",")) if "--redo" in sys.argv else ()
+    data = run(fresh="--fresh" in sys.argv, redo=redo)
     print("\n" + report(data))
