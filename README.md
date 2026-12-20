@@ -16,7 +16,7 @@ A customer types a complaint such as *"I was charged twice"* and can attach a pa
 - **Agentic tool use with a safety net**: the Investigator chooses its own tools (max 6); any lookup the rules need but the agent skipped is run and logged as `auto`
 - **Two-level evaluation** with error analysis that names the agent behind every mistake
 - **Bonus: prompt-injection guard** (Llama Prompt Guard 2 + phrase rules) so a complaint cannot talk the agents into a refund
-- **Degrades safely**: if Groq is down or rate-limited, rules decide, unsure cases go to a human, and replies fall back to safe templates
+- **Degrades safely**: if Groq is down or rate-limited, a rule-based classifier and the policy engine take over, unsure cases go to a human, and replies fall back to safe templates
 
 ## Architecture
 
@@ -99,6 +99,7 @@ An approval also needs the policy's positive conditions (for example FD-1.1 for 
 | Policy Agent | 20 questions: right file, or "not covered" for the 5 out-of-scope | **20/20**, only the 5 out-of-scope needed retries |
 | Policy engine | 30 complaints, no LLM, correct inputs | **30/30** decisions and citations |
 | Input Guard | 30 real complaints / 12 attack messages | 0 false alarms / 10 caught by rules alone |
+| Backup classifier (no LLM) | Category of 30 complaints | 30/30 (optimistic: the keyword patterns were written after reading the test messages) |
 
 ### Full team on 30 labelled complaints
 
@@ -146,7 +147,7 @@ src/
   eval_*.py         evaluations (vision, guard, RAG, full system)
 app/                Streamlit: Home, Submit, Agent Trace, Review Queue, Audit Log
 notebooks/          01 data · 02 tools · 03 vision · 04 RAG · 05 graph + evaluation
-tests/              116 offline tests (no API key needed)
+tests/              119 offline tests (no API key needed)
 source files/       synthetic datasets (bank DB, policies, images, test sets)
 artifacts/          generated: Chroma index, audit DB, eval results (git-ignored)
 ```
@@ -159,7 +160,7 @@ pip install -r requirements.txt
 cp .env.example .env            # add your free Groq key: https://console.groq.com
 python -m src.llm               # check which models your key can use
 python -m src.rag               # build the Chroma index (both chunk sizes)
-pytest -q                       # 116 offline tests
+pytest -q                       # 119 offline tests
 streamlit run app/Home.py
 ```
 

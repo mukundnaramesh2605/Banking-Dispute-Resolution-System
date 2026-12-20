@@ -235,3 +235,23 @@ def test_duplicate_always_points_at_second_charge():
     f = build_facts("C007", "swiggy charged me 2 times", Classification(category="duplicate", merchant="Swiggy"),
                     None, calls, llm_txn="T0923")
     assert f.txn["txn_id"] == "T0924" and f.txn_in_duplicate_group
+
+
+# ---------- rule-based backup classifier ----------
+def test_classifier_falls_back_to_rules_on_rate_limit():
+    class RateLimited:
+        def invoke(self, p):
+            raise RuntimeError("Error code: 429 - Rate limit reached for model openai/gpt-oss-20b")
+    c = classify_complaint("swiggy charged me 2 times for same order 1240 rs each on 18th nov", llm=RateLimited())
+    assert c.category == "duplicate" and c.merchant == "Swiggy" and c.amount == 1240 and c.date.endswith("-11-18")
+    assert "rule-based" in c.summary
+
+
+def test_rules_do_not_mistake_called_twice_for_duplicate():
+    from src.supervisor import classify_by_rules
+    assert classify_by_rules("My order never delivered, I called the store twice").category == "not_received"
+
+
+def test_rules_unknown_text_is_other():
+    from src.supervisor import classify_by_rules
+    assert classify_by_rules("please help me").category == "other"
