@@ -22,7 +22,7 @@ LABEL = {"approve": "Approved", "need_info": "More info needed", "escalate": "Se
 def setup(title: str, icon: str = "🏦"):
     st.set_page_config(page_title=f"DisputeDesk · {title}", page_icon=icon, layout="wide")
     st.warning(f"**Educational project.** {config.DISCLAIMER}", icon="⚠️")
-    if config.FAKE_LLM:
+    if getattr(config, "FAKE_LLM", False):
         st.info("🧪 Test mode: agents run offline with rules and templates (no API calls).")
     elif not config.GROQ_API_KEY:
         st.error("GROQ_API_KEY is missing. Copy `.env.example` to `.env`, add your key and restart. "
@@ -36,7 +36,7 @@ def resources():
     from src.tools import _conn
 
     _conn()
-    if config.FAKE_LLM:
+    if getattr(config, "FAKE_LLM", False):
         from src import fakes
         fakes.install()
     else:
