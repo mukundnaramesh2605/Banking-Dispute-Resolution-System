@@ -11,12 +11,13 @@ A customer types a complaint such as *"I was charged twice"* and can attach a pa
 ## Highlights
 
 - **7 agents in one LangGraph graph**: Input Guard, Supervisor, Vision, Investigator, Policy, Risk, Reply, plus a human-review pause
-- **LLM proposes, policy engine verifies**: the Risk LLM suggests a decision; 14 hard rules from the policy files (in plain Python) can only make it safer, and each override cites its rule and file
+- **LLM proposes, policy engine verifies**: the Risk LLM suggests a decision; 19 rule checks taken from the policy files (in plain Python) can only make it safer, and each override cites its rule and file
 - **Agentic RAG**: search → LLM checks if the text answers the question → rewrite and retry (max 2) → admit "not covered"
 - **Agentic tool use with a safety net**: the Investigator chooses its own tools (max 6); any lookup the rules need but the agent skipped is run and logged as `auto`
-- **Two-level evaluation** with error analysis that names the agent behind every mistake
+- **Two-level evaluation** with error analysis that names the agent behind every mistake, plus a **golden set of 25 held-out edge cases** written after the build
 - **Bonus: prompt-injection guard** (Llama Prompt Guard 2 + phrase rules) so a complaint cannot talk the agents into a refund
-- **Degrades safely**: if Groq is down or rate-limited, a rule-based classifier and the policy engine take over, unsure cases go to a human, and replies fall back to safe templates
+- **Degrades safely**: if Groq is down or rate-limited, a rule-based classifier and the policy engine take over, unsure cases go to a human, replies fall back to safe templates, and every fallback is logged
+- **Tested like a product**: 123 offline unit tests and 17 Playwright browser tests that drive the real app, free to run (no API calls)
 
 ## Architecture
 
@@ -58,7 +59,7 @@ The supervisor picks the next agent after every step (LangGraph conditional edge
 | **Vision** | Read the proof image; say "not found" instead of guessing | image | merchant, amount, date, txn ID (Pydantic) | `qwen3.8-27b` vision |
 | **Investigator** | Find the transaction and collect evidence | complaint, extracted details, image fields | fact sheet, evidence, every tool call | `gpt-oss-120b` + 5 bank tools |
 | **Policy** | Find the rule; retry when weak; admit when not covered | question | answer, source files, chunks, attempts | Chroma + all-MiniLM-L6-v2, LLM grader |
-| **Risk** | Decide approve / need_info / escalate with confidence and sources | facts + policy text | decision, confidence, reason, files, rules fired | `gpt-oss-120b` + 14 policy rules in Python |
+| **Risk** | Decide approve / need_info / escalate with confidence and sources | facts + policy text | decision, confidence, reason, files, rules fired | `gpt-oss-120b` + 19 policy rule checks in Python |
 | **Reply** | Polite, simple reply; never promise a refund the policy does not allow | decision | customer message | `qwen3.8-27b` + promise check + templates |
 
 **Bank tools** (`src/tools.py`): `get_transaction`, `search_transactions` (flags monthly subscriptions), `find_duplicate_charges`, `get_customer_history` (repeat and frequent disputers), `check_merchant`. The agent can only see the current customer's data.
@@ -77,13 +78,14 @@ The supervisor picks the next agent after every step (LangGraph conditional edge
 | Foreign online payment reported as fraud | escalate | FP-1.2 |
 | Fraud at an unknown, risky or unlisted merchant | escalate | FD-1.4 |
 | Goods not received above Rs. 5,000 | escalate | GN-1.5 |
-| Out of scope, or guard flagged | escalate | scope |
-| Transaction not identified, or several match | need_info | RI-1.2, RI-1.3 |
+| Out of scope, or guard flagged | escalate | SCOPE, GUARD |
+| Customer not found, transaction not identified, or several match | need_info | RI-1.1, RI-1.2, RI-1.3 |
 | Image txn ID not in records | need_info | RI-1.8 |
 | Recurring charge claimed as fraud | need_info | FD-1.3 |
 | No duplicate in records | need_info | DC-1.4 |
 | Wrong amount without proof, or proof shows same amount | need_info | WA-1.2, WA-1.4 |
 | Merchant not contacted (goods not received) | need_info | GN-1.2 |
+| Expected delivery less than 7 days ago | need_info | GN-1.1 |
 | Foreign card-present fraud | need_info | FP-1.3 |
 
 An approval also needs the policy's positive conditions (for example FD-1.1 for fraud). The LLM can never turn a refusal into an approval.
@@ -162,12 +164,13 @@ The 30 labelled complaints were used while building the system (rules, fixes and
 | G23: delivery due 3 days ago was approved; GN-1.1 says wait 7 days | Policy gap | Fixed: the expected delivery date is read from the complaint, new rule GN-1.1 |
 | 6 phrasings the keyword classifier had never seen ("not my purchase", "never signed up") | Overfitting, as expected | **Not tuned** (that would overfit again). All 6 failed safely by escalating to a human. The LLM classifier is the main path |
 
-After the two fixes the backup path scores **21/25**, and every miss is a safe escalation. Run the full LLM path with `python -m src.eval_system --golden`.
+After the two fixes the backup path scores **21/25**, and every miss is a safe escalation. A second run, in which Groq's daily limit stopped the LLM for all 25 cases, gave the same 21/25. That is the worst case: the system's accuracy with no LLM at all.
+
+The full LLM run is `python -m src.eval_system --golden`. Its score is the honest held-out number, because nothing was tuned on these cases.
 
 ### Error analysis
 
 The first full run scored 28/30. Each mistake was traced to one agent and fixed:
-
 
 | Case | What went wrong | Agent | Fix |
 |---|---|---|---|
@@ -196,10 +199,12 @@ src/
   reply.py          reply + promise check
   graph.py          LangGraph graph, routing, human pause, checkpointer
   audit.py          audit log (SQLite)
+  fakes.py          test mode: offline, deterministic agent steps for the UI tests
   eval_*.py         evaluations (vision, guard, RAG, full system)
 app/                Streamlit: Home, Submit, Agent Trace, Review Queue, Audit Log
 notebooks/          01 data · 02 tools · 03 vision · 04 RAG · 05 graph + evaluation
-tests/              123 offline unit tests + tests/e2e/ (17 Playwright UI tests)
+tests/              123 offline unit tests
+tests/e2e/          17 Playwright browser tests (conftest starts the app in test mode)
 source files/       synthetic datasets (bank DB, policies, images, test sets)
 evals/              eval sets we wrote: golden_set.csv, guard_attacks.csv (see evals/README.md)
 artifacts/          generated: Chroma index, audit DB, eval results (git-ignored)
@@ -210,24 +215,33 @@ artifacts/          generated: Chroma index, audit DB, eval results (git-ignored
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env            # add your free Groq key: https://console.groq.com
-python -m src.llm               # check which models your key can use
-python -m src.rag               # build the Chroma index (both chunk sizes)
-pytest -q                       # 123 offline tests
-pytest -m e2e                   # 17 Playwright UI tests (run `playwright install chromium` once)
+
+# add your free Groq key (https://console.groq.com) to .env
+cp .env.example .env
+
+# check which models your key can use
+python -m src.llm
+
+# build the Chroma index (both chunk sizes)
+python -m src.rag
+
+# run the app
 streamlit run app/Home.py
 ```
 
 Other commands:
 
 ```bash
+# one case from the command line, then a human decision on a paused case
 python -m src.graph C016 "didnt book any ola ride, see screenshot" img_004.png
-python -m src.graph --review CASE_ID approve|reject|need_info "note"
-python -m src.eval_vision    # Vision Agent on 40 images
-python -m src.eval_rag       # chunk sizes + Policy Agent on 20 questions
-python -m src.eval_guard     # Input Guard
-python -m src.eval_system    # full team on 30 complaints
-python -m src.eval_system --golden   # full team on the 25 held-out golden cases
+python -m src.graph --review CASE_ID approve "note"
+
+# evaluations (each saves results to artifacts/ and can resume after a rate limit)
+python -m src.eval_vision
+python -m src.eval_rag
+python -m src.eval_guard
+python -m src.eval_system
+python -m src.eval_system --golden
 ```
 
 Model names change often on Groq. Every model can be overridden in `.env` (see `.env.example`). Set `REFERENCE_DATE=2026-12-19` to make date rules repeatable.
@@ -241,13 +255,25 @@ Two test suites, both free to run (no API calls):
 | Unit and integration | 123 | tools, vision parsing, guard, RAG loop, policy engine on all 30 complaints, agent loops with fake LLMs, graph routing, human pause and resume, audit log, regression tests for every bug found | `pytest -q` (about 4 s) |
 | End-to-end UI (Playwright) | 17 | the real Streamlit app in a real browser: every page loads with the disclaimer; empty complaint refused; wrong file type refused; duplicate approved with the right charge; uploaded image read and used; "which payment?" asked; out-of-scope and prompt injection sent to a human; sample picker; agent trace shows tools and rules; full human review (name required, reject, reply, audit log); audit log filters | `pytest -m e2e` (about 35 s) |
 
-The UI suite starts the app in **test mode** (`DISPUTEDESK_FAKE_LLM=1`, see `src/fakes.py`): the same graph, database and policy rules, but rule-based steps in place of the LLM calls, so every run gives the same result and costs no API quota. Each run uses a temporary data folder, so your real audit log and review queue are never touched. The suite was run 4 times in a row with no flaky failures.
+The UI suite starts the app in **test mode** (`DISPUTEDESK_FAKE_LLM=1`, see `src/fakes.py`). It runs the same graph, database and policy rules, with rule-based steps in place of the LLM calls, so every run gives the same result and costs no API quota. Each run uses a temporary data folder, so the real audit log and review queue are never touched.
+
+**Flakiness found and fixed.** Early runs failed now and then on the image-upload test: uploading makes Streamlit rerun the page, and a click during that rerun was lost. The tests now wait for the app to be idle (Streamlit's status widget) instead of sleeping for a fixed time. After the fix the suite passed 5 runs in a row.
 
 ```bash
-playwright install chromium          # first time only
-pytest -m e2e                        # headless
-pytest -m e2e --headed --slowmo 300  # watch it click through the app
-DISPUTEDESK_FAKE_LLM=1 streamlit run app/Home.py   # try the app offline yourself
+# first time only: download the browser for the Playwright inside .venv
+python -m playwright install chromium
+
+# unit tests (fast, offline)
+pytest -q
+
+# browser tests, headless
+pytest -m e2e
+
+# browser tests in a visible window
+pytest -m e2e --headed --slowmo 300
+
+# try the app offline yourself
+DISPUTEDESK_FAKE_LLM=1 streamlit run app/Home.py
 ```
 
 ## Limitations

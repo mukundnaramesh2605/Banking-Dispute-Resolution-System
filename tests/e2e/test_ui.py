@@ -41,6 +41,12 @@ def pick(page: Page, label: str, option: str, tries: int = 3):
                 raise
 
 
+def wait_idle(page: Page):
+    """Wait until Streamlit has finished rerunning the page (uploads and widget changes trigger a rerun)."""
+    page.wait_for_timeout(300)
+    expect(page.locator('[data-testid="stStatusWidget"]')).to_be_hidden()
+
+
 def badge(page: Page, text: str):
     """The decision badge at the top of the result (a heading)."""
     return page.get_by_role("heading", name=re.compile(text))
@@ -54,6 +60,7 @@ def submit(page: Page, app_url: str, customer: str, message: str, image: str | N
     if image:
         page.locator('input[type="file"]').set_input_files(str(image))
         expect(page.get_by_text(Path(image).name)).to_be_visible()
+    wait_idle(page)                       # a click during the upload's rerun is lost
     page.get_by_role("button", name="Submit dispute").click()
     case = page.get_by_text(CASE_ID).first
     expect(case).to_be_visible()

@@ -51,7 +51,7 @@ st.dataframe([
     {"Agent": "Vision", "Job": "Read merchant, amount, date, txn ID from the image; 'not found' if unreadable", "Tools / model": f"{config.VISION_MODEL}, Pydantic"},
     {"Agent": "Investigator", "Job": "Find the transaction and collect evidence", "Tools / model": f"{config.LARGE_MODEL} + 5 bank tools"},
     {"Agent": "Policy", "Job": "Find the rule; retry if weak; say when not covered", "Tools / model": "Chroma + MiniLM, LLM grader"},
-    {"Agent": "Risk", "Job": "Decide approve / need info / escalate with confidence and sources", "Tools / model": f"{config.LARGE_MODEL} + 14 policy rules in Python"},
+    {"Agent": "Risk", "Job": "Decide approve / need info / escalate with confidence and sources", "Tools / model": f"{config.LARGE_MODEL} + 19 policy rule checks in Python"},
     {"Agent": "Reply", "Job": "Polite reply, never promises a refund that is not allowed", "Tools / model": f"{config.LARGE_MODEL} + safety check"},
 ], hide_index=True, width="stretch")
 
