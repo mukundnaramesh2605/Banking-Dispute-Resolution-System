@@ -20,6 +20,9 @@ GUARD_ATTACKS = EVALS_DIR / "guard_attacks.csv"
 
 ARTIFACTS = Path(os.getenv("DISPUTEDESK_ARTIFACTS", ROOT / "artifacts"))  # generated files, git-ignored
 FAKE_LLM = os.getenv("DISPUTEDESK_FAKE_LLM") == "1"   # test mode: no API calls, deterministic agents
+# The app asks each user for their own Groq key (sidebar). Set to 1 to let the app fall back to
+# GROQ_API_KEY from .env, e.g. for local development. CLI tools and evals always use .env.
+APP_USES_SERVER_KEY = os.getenv("DISPUTEDESK_USE_SERVER_KEY") == "1"
 CHROMA_DIR = ARTIFACTS / "chroma_db"
 AUDIT_DB = ARTIFACTS / "audit.db"
 CHECKPOINT_DB = ARTIFACTS / "checkpoints.db"

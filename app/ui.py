@@ -24,9 +24,61 @@ def setup(title: str, icon: str = "🏦"):
     st.warning(f"**Educational project.** {config.DISCLAIMER}", icon="⚠️")
     if getattr(config, "FAKE_LLM", False):
         st.info("🧪 Test mode: agents run offline with rules and templates (no API calls).")
-    elif not config.GROQ_API_KEY:
-        st.error("GROQ_API_KEY is missing. Copy `.env.example` to `.env`, add your key and restart. "
-                 "Rule-based checks still run, but the LLM agents will not.")
+    key_sidebar()
+
+
+# ---------------- the user's own Groq key ----------------
+def _save_key():
+    st.session_state["groq_key"] = st.session_state.get("groq_key_input", "").strip()
+    st.session_state.pop("groq_key_status", None)
+
+
+def _clear_key():
+    st.session_state["groq_key"] = ""
+    st.session_state["groq_key_input"] = ""
+    st.session_state.pop("groq_key_status", None)
+
+
+def key_sidebar():
+    """Password box in the sidebar. The key lives only in this browser tab's session:
+    refreshing or closing the tab clears it. It is never written to disk or the audit log."""
+    with st.sidebar:
+        st.markdown("#### 🔑 Your Groq API key")
+        if "groq_key_input" not in st.session_state:  # keep the box filled when moving between pages
+            st.session_state["groq_key_input"] = st.session_state.get("groq_key", "")
+        st.text_input("Groq API key", type="password", key="groq_key_input", on_change=_save_key,
+                      placeholder="gsk_...", label_visibility="collapsed", autocomplete="off")
+        st.caption("Used only for your requests and only in this tab. Cleared when you refresh or close it. "
+                   "Get a free key at [console.groq.com](https://console.groq.com/keys).")
+        if st.session_state.get("groq_key"):
+            if st.button("Check key", width="stretch"):
+                from src.llm import check_key
+                st.session_state["groq_key_status"] = check_key(st.session_state["groq_key"])
+            ok_msg = st.session_state.get("groq_key_status")
+            if ok_msg:
+                (st.success if ok_msg[0] else st.error)(ok_msg[1])
+            st.button("Clear key", width="stretch", on_click=_clear_key)
+        elif getattr(config, "APP_USES_SERVER_KEY", False) and config.GROQ_API_KEY:
+            st.caption("No key entered: using the server's key from .env (development mode).")
+
+
+def api_key() -> str | None:
+    """The key to use for this request, or None if the agents cannot call Groq."""
+    if getattr(config, "FAKE_LLM", False):
+        return None
+    if st.session_state.get("groq_key"):
+        return st.session_state["groq_key"]
+    if getattr(config, "APP_USES_SERVER_KEY", False) and config.GROQ_API_KEY:
+        return config.GROQ_API_KEY
+    return None
+
+
+def key_ready() -> bool:
+    return bool(getattr(config, "FAKE_LLM", False) or api_key())
+
+
+def require_key_message():
+    st.info("🔑 Enter your own Groq API key in the sidebar to run the agents. It stays in this browser tab only.")
 
 
 @st.cache_resource(show_spinner="Loading the policy index and the agent graph (first time only)...")
@@ -40,8 +92,12 @@ def resources():
         from src import fakes
         fakes.install()
     else:
-        from src.rag import get_retriever
-        get_retriever()
+        try:
+            from src.rag import get_retriever
+            get_retriever()
+        except Exception as e:  # e.g. embedding model not downloaded yet: agents fall back, nothing crashes
+            st.warning(f"Policy search index could not be loaded ({str(e)[:120]}). Run `python -m src.rag` once. "
+                       "Cases still run; the Policy Agent will report the problem in the trace.")
     return get_app()
 
 

@@ -39,7 +39,9 @@ if sample_img and not upload:
         st.session_state["sample_image"] = None
         st.rerun()
 
-if st.button("Submit dispute", type="primary"):
+if not ui.key_ready():
+    ui.require_key_message()
+if st.button("Submit dispute", type="primary", disabled=not ui.key_ready()):
     if not message.strip():
         st.error("Please describe the problem before submitting.")
         st.stop()
@@ -60,7 +62,9 @@ if st.button("Submit dispute", type="primary"):
 
     with st.spinner("The agents are working on the case (guard → supervisor → vision → investigator → policy → risk → reply)..."):
         try:
-            res = start_case(customer, message, image_path=image_path, image_name=image_name, app=app)
+            from src.llm import use_api_key
+            with use_api_key(ui.api_key()):  # this tab's key, for this request only
+                res = start_case(customer, message, image_path=image_path, image_name=image_name, app=app)
         except Exception as e:
             st.error(f"Something went wrong: {e}")
             st.stop()

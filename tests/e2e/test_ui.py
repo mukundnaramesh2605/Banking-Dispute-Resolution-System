@@ -188,3 +188,37 @@ def test_audit_log_filters_by_decision(page: Page, app_url):
     expect(metric("Approved")).not_to_have_text("0")
     assert metric("Cases").inner_text() == metric("Approved").inner_text()
     expect(page.locator('[data-testid="stDataFrame"]').first).to_be_visible()
+
+
+# ---------------- the user's own API key (sidebar) ----------------
+def key_box(page: Page):
+    return page.locator('[data-testid="stSidebar"]').get_by_label("Groq API key")
+
+
+def test_key_box_is_a_password_field_on_every_page(page: Page, app_url):
+    for name in PAGES:
+        open_page(page, app_url, name)
+        expect(key_box(page)).to_have_attribute("type", "password")
+
+
+def test_key_is_cleared_when_the_tab_is_refreshed(page: Page, app_url):
+    open_page(page, app_url, "Submit a Dispute")
+    key_box(page).fill("gsk_my_secret_key")
+    key_box(page).press("Enter")
+    wait_idle(page)
+    page.locator('[data-testid="stSidebarNav"]').get_by_role("link", name="Audit Log").click()   # in-app navigation keeps it
+    expect(page.get_by_role("heading", name=re.compile("Audit Log"))).to_be_visible()
+    expect(key_box(page)).to_have_value("gsk_my_secret_key")
+    page.reload()                                               # a refresh starts a new session
+    expect(key_box(page)).to_have_value("")
+
+
+def test_without_a_key_submit_is_disabled(page: Page, keyless_app_url):
+    open_page(page, keyless_app_url, "Submit a Dispute")
+    expect(page.get_by_text("Enter your own Groq API key in the sidebar")).to_be_visible()
+    expect(page.get_by_role("button", name="Submit dispute")).to_be_disabled()
+    key_box(page).fill("gsk_some_key")
+    key_box(page).press("Enter")
+    expect(page.get_by_role("button", name="Submit dispute")).to_be_enabled()
+    page.locator('[data-testid="stSidebar"]').get_by_role("button", name="Clear key").click()
+    expect(page.get_by_role("button", name="Submit dispute")).to_be_disabled()

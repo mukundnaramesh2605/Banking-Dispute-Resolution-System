@@ -17,7 +17,8 @@ A customer types a complaint such as *"I was charged twice"* and can attach a pa
 - **Two-level evaluation** with error analysis that names the agent behind every mistake, plus a **golden set of 25 held-out edge cases** written after the build
 - **Bonus: prompt-injection guard** (Llama Prompt Guard 2 + phrase rules) so a complaint cannot talk the agents into a refund
 - **Degrades safely**: if Groq is down or rate-limited, a rule-based classifier and the policy engine take over, unsure cases go to a human, replies fall back to safe templates, and every fallback is logged
-- **Tested like a product**: 123 offline unit tests and 17 Playwright browser tests that drive the real app, free to run (no API calls)
+- **Tested like a product**: 128 offline unit tests and 20 Playwright browser tests that drive the real app, free to run (no API calls)
+- **Bring your own key**: each user enters their own Groq key in the sidebar; it stays in that browser tab only and is never stored
 
 ## Architecture
 
@@ -203,8 +204,8 @@ src/
   eval_*.py         evaluations (vision, guard, RAG, full system)
 app/                Streamlit: Home, Submit, Agent Trace, Review Queue, Audit Log
 notebooks/          01 data · 02 tools · 03 vision · 04 RAG · 05 graph + evaluation
-tests/              123 offline unit tests
-tests/e2e/          17 Playwright browser tests (conftest starts the app in test mode)
+tests/              128 offline unit tests
+tests/e2e/          20 Playwright browser tests (conftest starts the app in test mode, and once with no key)
 source files/       synthetic datasets (bank DB, policies, images, test sets)
 evals/              eval sets we wrote: golden_set.csv, guard_attacks.csv (see evals/README.md)
 artifacts/          generated: Chroma index, audit DB, eval results (git-ignored)
@@ -225,9 +226,18 @@ python -m src.llm
 # build the Chroma index (both chunk sizes)
 python -m src.rag
 
-# run the app
+# run the app, then paste your Groq key into the sidebar
 streamlit run app/Home.py
 ```
+
+### Your Groq key in the app
+
+The app does **not** use the server's key. Each user pastes their own Groq key into the sidebar box (a password field), and **Check key** confirms it works.
+
+- The key lives only in that browser tab's session. Refreshing or closing the tab clears it, and so does **Clear key**.
+- It is passed to the Groq calls for that one request only (a Python `ContextVar`). It is never written to the case state, the audit log, the checkpoints or the logs, and models built with it are not cached on the server. Tests check all of this.
+- Without a key, Submit and the review buttons are disabled.
+- For local development, set `DISPUTEDESK_USE_SERVER_KEY=1` in `.env` to let the app fall back to `GROQ_API_KEY`. The command-line tools, evals and notebooks always use `.env`.
 
 Other commands:
 
@@ -252,12 +262,12 @@ Two test suites, both free to run (no API calls):
 
 | Suite | Tests | What it covers | Run |
 |---|---|---|---|
-| Unit and integration | 123 | tools, vision parsing, guard, RAG loop, policy engine on all 30 complaints, agent loops with fake LLMs, graph routing, human pause and resume, audit log, regression tests for every bug found | `pytest -q` (about 4 s) |
-| End-to-end UI (Playwright) | 17 | the real Streamlit app in a real browser: every page loads with the disclaimer; empty complaint refused; wrong file type refused; duplicate approved with the right charge; uploaded image read and used; "which payment?" asked; out-of-scope and prompt injection sent to a human; sample picker; agent trace shows tools and rules; full human review (name required, reject, reply, audit log); audit log filters | `pytest -m e2e` (about 35 s) |
+| Unit and integration | 128 | tools, vision parsing, guard, RAG loop, policy engine on all 30 complaints, agent loops with fake LLMs, graph routing, human pause and resume, audit log, the user's key (reaches every agent, never stored, never mixed between users), regression tests for every bug found | `pytest -q` (about 4 s) |
+| End-to-end UI (Playwright) | 20 | the real Streamlit app in a real browser: every page loads with the disclaimer; the key box is a password field, survives page changes, is cleared by a refresh, and Submit is disabled without it; empty complaint refused; wrong file type refused; duplicate approved with the right charge; uploaded image read and used; "which payment?" asked; out-of-scope and prompt injection sent to a human; sample picker; agent trace shows tools and rules; full human review (name required, reject, reply, audit log); audit log filters | `pytest -m e2e` (about 35 s) |
 
 The UI suite starts the app in **test mode** (`DISPUTEDESK_FAKE_LLM=1`, see `src/fakes.py`). It runs the same graph, database and policy rules, with rule-based steps in place of the LLM calls, so every run gives the same result and costs no API quota. Each run uses a temporary data folder, so the real audit log and review queue are never touched.
 
-**Flakiness found and fixed.** Early runs failed now and then on the image-upload test: uploading makes Streamlit rerun the page, and a click during that rerun was lost. The tests now wait for the app to be idle (Streamlit's status widget) instead of sleeping for a fixed time. After the fix the suite passed 5 runs in a row.
+**Flakiness found and fixed.** Early runs failed now and then on the image-upload test: uploading makes Streamlit rerun the page, and a click during that rerun was lost. The tests now wait for the app to be idle (Streamlit's status widget) instead of sleeping for a fixed time. After the fix the suite passed 5 runs in a row, and 3 more after the key tests were added.
 
 ```bash
 # first time only: download the browser for the Playwright inside .venv

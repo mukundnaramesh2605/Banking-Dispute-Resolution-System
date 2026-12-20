@@ -64,12 +64,16 @@ for row in queue.itertuples():
         if b3.button("📝 Ask for more info", key=f"n_{row.case_id}", width="stretch"):
             action = "need_info"
         if action:
-            if not reviewer.strip():
+            if not ui.key_ready():
+                st.error("Enter your Groq API key in the sidebar first (it is used to write the reply).")
+            elif not reviewer.strip():
                 st.error("Please enter your name first.")
             else:
                 with st.spinner("Saving your decision and writing the reply..."):
                     try:
-                        res = resume_case(row.case_id, action, reviewer=reviewer.strip(), note=note, app=app)
+                        from src.llm import use_api_key
+                        with use_api_key(ui.api_key()):
+                            res = resume_case(row.case_id, action, reviewer=reviewer.strip(), note=note, app=app)
                         st.session_state["review_done"] = (f"{row.case_id}: {action} saved. Reply sent:\n\n"
                                                            + (res['state'].get('reply') or {}).get('text', ''))
                     except Exception as e:
