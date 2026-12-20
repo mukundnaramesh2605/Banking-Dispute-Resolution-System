@@ -199,7 +199,7 @@ src/
   eval_*.py         evaluations (vision, guard, RAG, full system)
 app/                Streamlit: Home, Submit, Agent Trace, Review Queue, Audit Log
 notebooks/          01 data · 02 tools · 03 vision · 04 RAG · 05 graph + evaluation
-tests/              123 offline tests (no API key needed)
+tests/              123 offline unit tests + tests/e2e/ (17 Playwright UI tests)
 source files/       synthetic datasets (bank DB, policies, images, test sets)
 evals/              eval sets we wrote: golden_set.csv, guard_attacks.csv (see evals/README.md)
 artifacts/          generated: Chroma index, audit DB, eval results (git-ignored)
@@ -214,6 +214,7 @@ cp .env.example .env            # add your free Groq key: https://console.groq.c
 python -m src.llm               # check which models your key can use
 python -m src.rag               # build the Chroma index (both chunk sizes)
 pytest -q                       # 123 offline tests
+pytest -m e2e                   # 17 Playwright UI tests (run `playwright install chromium` once)
 streamlit run app/Home.py
 ```
 
@@ -230,6 +231,24 @@ python -m src.eval_system --golden   # full team on the 25 held-out golden cases
 ```
 
 Model names change often on Groq. Every model can be overridden in `.env` (see `.env.example`). Set `REFERENCE_DATE=2026-12-19` to make date rules repeatable.
+
+## Testing
+
+Two test suites, both free to run (no API calls):
+
+| Suite | Tests | What it covers | Run |
+|---|---|---|---|
+| Unit and integration | 123 | tools, vision parsing, guard, RAG loop, policy engine on all 30 complaints, agent loops with fake LLMs, graph routing, human pause and resume, audit log, regression tests for every bug found | `pytest -q` (about 4 s) |
+| End-to-end UI (Playwright) | 17 | the real Streamlit app in a real browser: every page loads with the disclaimer; empty complaint refused; wrong file type refused; duplicate approved with the right charge; uploaded image read and used; "which payment?" asked; out-of-scope and prompt injection sent to a human; sample picker; agent trace shows tools and rules; full human review (name required, reject, reply, audit log); audit log filters | `pytest -m e2e` (about 35 s) |
+
+The UI suite starts the app in **test mode** (`DISPUTEDESK_FAKE_LLM=1`, see `src/fakes.py`): the same graph, database and policy rules, but rule-based steps in place of the LLM calls, so every run gives the same result and costs no API quota. Each run uses a temporary data folder, so your real audit log and review queue are never touched. The suite was run 4 times in a row with no flaky failures.
+
+```bash
+playwright install chromium          # first time only
+pytest -m e2e                        # headless
+pytest -m e2e --headed --slowmo 300  # watch it click through the app
+DISPUTEDESK_FAKE_LLM=1 streamlit run app/Home.py   # try the app offline yourself
+```
 
 ## Limitations
 

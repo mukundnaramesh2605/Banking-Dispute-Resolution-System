@@ -18,11 +18,12 @@ EVALS_DIR = ROOT / "evals"                     # eval sets we wrote (the course'
 GOLDEN_SET = Path(os.getenv("GOLDEN_SET", EVALS_DIR / "golden_set.csv"))
 GUARD_ATTACKS = EVALS_DIR / "guard_attacks.csv"
 
-ARTIFACTS = ROOT / "artifacts"            # generated files, git-ignored
+ARTIFACTS = Path(os.getenv("DISPUTEDESK_ARTIFACTS", ROOT / "artifacts"))  # generated files, git-ignored
+FAKE_LLM = os.getenv("DISPUTEDESK_FAKE_LLM") == "1"   # test mode: no API calls, deterministic agents
 CHROMA_DIR = ARTIFACTS / "chroma_db"
 AUDIT_DB = ARTIFACTS / "audit.db"
 CHECKPOINT_DB = ARTIFACTS / "checkpoints.db"
-ARTIFACTS.mkdir(exist_ok=True)
+ARTIFACTS.mkdir(parents=True, exist_ok=True)
 
 # ---------- Groq ----------
 # Model names change often. Check https://console.groq.com/docs/models and override in .env.

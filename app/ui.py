@@ -22,7 +22,9 @@ LABEL = {"approve": "Approved", "need_info": "More info needed", "escalate": "Se
 def setup(title: str, icon: str = "🏦"):
     st.set_page_config(page_title=f"DisputeDesk · {title}", page_icon=icon, layout="wide")
     st.warning(f"**Educational project.** {config.DISCLAIMER}", icon="⚠️")
-    if not config.GROQ_API_KEY:
+    if config.FAKE_LLM:
+        st.info("🧪 Test mode: agents run offline with rules and templates (no API calls).")
+    elif not config.GROQ_API_KEY:
         st.error("GROQ_API_KEY is missing. Copy `.env.example` to `.env`, add your key and restart. "
                  "Rule-based checks still run, but the LLM agents will not.")
 
@@ -31,11 +33,15 @@ def setup(title: str, icon: str = "🏦"):
 def resources():
     """Load the saved Chroma index, the DB connection and the compiled graph ONCE per app start."""
     from src.graph import get_app
-    from src.rag import get_retriever
     from src.tools import _conn
 
     _conn()
-    get_retriever()
+    if config.FAKE_LLM:
+        from src import fakes
+        fakes.install()
+    else:
+        from src.rag import get_retriever
+        get_retriever()
     return get_app()
 
 
