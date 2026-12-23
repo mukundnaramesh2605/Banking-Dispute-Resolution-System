@@ -71,65 +71,91 @@ A Rs. 45,000 complaint would stop at step 5 with **escalate** (rule HV-1.1), pau
 
 ### 2.1 System overview
 
+Four layers, top to bottom: the app people use, the agent workflow, the tools and knowledge the agents call, and the data underneath. Only the workflow talks to the Groq LLMs, using the key the user pasted in the app.
+
 ```mermaid
 flowchart TB
-    subgraph UI["Streamlit app (5 pages)"]
-        P1[Home] --- P2[Submit a Dispute] --- P3[Agent Trace] --- P4[Human Review Queue] --- P5[Audit Log]
-        KEY[Sidebar: user's Groq key<br/>kept in this tab only]
-    end
-    subgraph GRAPH["LangGraph workflow (src/graph.py)"]
-        ST[(Shared case state)]
-        SUP{Supervisor<br/>routing}
-        AG[Guard · Vision · Investigator · Policy · Risk · Reply]
-        HR[Human review<br/>interrupt]
-    end
-    subgraph SERVICES["Tools and knowledge"]
-        TOOLS[5 bank tools]
-        RAG[Policy search<br/>Chroma + MiniLM]
-        ENGINE[Policy engine<br/>19 rule checks]
-    end
-    subgraph DATA["Data (SQLite, files)"]
-        BANK[(bank.db<br/>customers · merchants<br/>transactions · disputes)]
-        PDF[8 policy PDFs]
-        AUD[(audit.db)]
-        CP[(checkpoints.db)]
-    end
-    LLM[[Groq API<br/>gpt-oss-20b · gpt-oss-120b<br/>qwen3.8-27b · Prompt Guard]]
+    U(["👤 Customer or reviewer<br/>with their own Groq key"])
 
-    P2 & P4 --> GRAPH
-    P3 & P5 --> AUD
-    KEY -.per request.-> LLM
-    SUP --> AG --> SUP
-    SUP --> HR
-    AG --> TOOLS --> BANK
-    AG --> RAG --> PDF
-    AG --> ENGINE
-    AG --> LLM
-    GRAPH --> AUD
-    GRAPH --> CP
+    subgraph APP["① Streamlit app"]
+        direction LR
+        A1["Submit a<br/>Dispute"] ~~~ A2["Human Review<br/>Queue"] ~~~ A3["Agent<br/>Trace"] ~~~ A4["Audit<br/>Log"]
+    end
+
+    subgraph WF["② LangGraph workflow"]
+        direction LR
+        SUP{{"Supervisor<br/>routing"}} <--> AG["6 specialist agents<br/>Guard · Vision · Investigator<br/>Policy · Risk · Reply"]
+        SUP --> HR["Human review<br/>pause"]
+    end
+
+    subgraph SV["③ Tools and knowledge"]
+        direction LR
+        T["5 bank tools<br/>read-only"] ~~~ R["Policy search<br/>Chroma + MiniLM"] ~~~ E["Policy engine<br/>19 rule checks"]
+    end
+
+    subgraph DB["④ Data"]
+        direction LR
+        D1[("bank.db<br/>customers · transactions<br/>merchants · disputes")] ~~~ D2[("8 policy PDFs")] ~~~ D3[("audit.db<br/>checkpoints.db")]
+    end
+
+    LLM[["☁️ Groq LLMs<br/>gpt-oss · qwen<br/>Prompt Guard"]]
+
+    U --> APP
+    APP --> WF
+    WF --> SV
+    SV --> DB
+    WF -. "user's key,<br/>per request" .-> LLM
+
+    classDef app fill:#1e3a5f,stroke:#4a90d9,color:#fff
+    classDef wf fill:#3b2a5c,stroke:#9b72cf,color:#fff
+    classDef sv fill:#1f4d3a,stroke:#3fb27f,color:#fff
+    classDef db fill:#5c3d1e,stroke:#d9954a,color:#fff
+    classDef ext fill:#5c1e2e,stroke:#d94a6a,color:#fff
+    class A1,A2,A3,A4 app
+    class SUP,AG,HR wf
+    class T,R,E sv
+    class D1,D2,D3 db
+    class LLM,U ext
+    style APP fill:none,stroke:#4a90d9,stroke-width:2px
+    style WF fill:none,stroke:#9b72cf,stroke-width:2px
+    style SV fill:none,stroke:#3fb27f,stroke-width:2px
+    style DB fill:none,stroke:#d9954a,stroke-width:2px
 ```
 
 ### 2.2 The agent graph
 
 ```mermaid
-graph LR
-    A[Complaint + optional image] --> G[Input Guard]
-    G --> S{Supervisor}
-    S -->|image attached| V[Vision Agent]
-    S --> I[Investigator]
-    S -->|transaction found| P[Policy Agent]
-    S --> R[Risk Agent]
-    S -->|escalate| H[Human review<br/>graph pauses]
-    S --> Y[Reply Agent]
-    V --> S
-    I --> S
-    P --> S
-    R --> S
-    H --> S
-    Y --> Z[Reply + audit log]
+flowchart TB
+    subgraph R1["Intake"]
+        direction LR
+        IN(["Complaint<br/>+ optional image"]) --> G["Input Guard"] --> S{{"Supervisor"}}
+    end
+    subgraph R2["Investigation and decision"]
+        direction LR
+        V["Vision Agent<br/><i>if image</i>"] --> I["Investigator"] --> P["Policy Agent<br/><i>if txn found</i>"] --> R["Risk Agent"]
+    end
+    subgraph R3["Outcome"]
+        direction LR
+        H["Human review<br/><i>if escalated</i>"] --> Y["Reply Agent"] --> OUT(["Reply +<br/>audit log"])
+    end
+    R1 --> R2 --> R3
+
+    classDef io fill:#5c1e2e,stroke:#d94a6a,color:#fff
+    classDef sup fill:#3b2a5c,stroke:#9b72cf,color:#fff
+    classDef agent fill:#1e3a5f,stroke:#4a90d9,color:#fff
+    classDef opt fill:#1e3a5f,stroke:#4a90d9,color:#fff,stroke-dasharray:5 4
+    classDef human fill:#5c3d1e,stroke:#d9954a,color:#fff,stroke-dasharray:5 4
+    class IN,OUT io
+    class S sup
+    class G,I,R,Y agent
+    class V,P opt
+    class H human
+    style R1 fill:none,stroke:#888
+    style R2 fill:none,stroke:#888
+    style R3 fill:none,stroke:#888
 ```
 
-Every agent reports back to the supervisor, which picks the next step with LangGraph **conditional edges**:
+Dashed boxes run only when needed. Behind the scenes every agent hands control back to the **Supervisor**, which picks the next step with LangGraph **conditional edges**:
 
 | Situation | Route |
 |---|---|
