@@ -599,7 +599,10 @@ Notebook `05_graph_and_evaluation.ipynb` loads these files and shows the tables 
 | Avg tool calls per case (agent / safety net) | 1.3 / 2.3 |
 | Avg time per case | 23.8s |
 
-**How the 30 split.** 18 cases ran with every LLM step available: 18/18 correct. In 12 cases Groq's daily limit stopped at least one LLM step, so the backup path decided: D2, D4, F7 and N1 to N5 (Investigator), O2 to O5 (classifier and policy check). All 12 were still correct.
+**How the 30 split.** 18 cases ran with every LLM step working: 18/18 correct. In 12 cases one LLM step failed and the backup path decided, and all 12 were still correct:
+
+- **D2, D4, F7, N1 to N5 (Investigator):** the model made tool calls that Groq rejected, such as calling a tool by the wrong name or leaving out `customer_id`. The safety-net lookups found the transaction instead. This run used `qwen/qwen3.8-27b` for the Investigator, a stand-in set in `.env` while the default model's daily quota was used up.
+- **O2 to O5 (classifier and policy check):** Groq's daily limit was reached, so the rule-based classifier and the category's policy file were used.
 
 **What the policy rules add.** On the 25 cases where the Risk LLM gave a decision, the LLM alone was right 84% of the time (21/25); after the rules, 100%. The rules overruled it 4 times:
 
