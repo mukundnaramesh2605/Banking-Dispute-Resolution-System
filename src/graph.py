@@ -75,7 +75,8 @@ def _safe(name: str, fn, state: CaseState, fallback: dict) -> dict:
 # ---------------- nodes ----------------
 def guard_node(state: CaseState) -> dict:
     out = _safe("guard", lambda: {"guard": DEPS.check_input(state.get("message", ""))}, state,
-                {"guard": {"flagged": False, "score": None, "rule_hits": [], "source": "error", "reason": ""}})
+                {"guard": {"flagged": True, "score": None, "rule_hits": [], "source": "error",
+                           "reason": "The guard could not run, so a person must check this message."}})
     return {**out, **_step(state, "guard")}
 
 
@@ -104,7 +105,7 @@ def route(s: dict) -> str:
             return "human_review"
         return "reply" if "reply" not in s else END
     if s.get("steps", 0) >= config.MAX_GRAPH_STEPS:
-        return "risk"            # step limit: decide now with what we have (rules escalate if unsure)
+        return "risk"            # step limit: decide now with what we have
     if not (s.get("message") or "").strip():
         return "risk"            # empty complaint: ask the customer to describe the problem
     if (s.get("guard") or {}).get("flagged"):
@@ -179,8 +180,7 @@ def risk_node(state: CaseState) -> dict:
             r.decision, r.missing_info = "need_info", ["a short description of the problem and the payment"]
             r.reason = "The complaint was empty, so we asked the customer to describe the problem."
             return {"risk": r.model_dump()}
-        r = DEPS.assess(cls["category"], state["message"], facts, text,
-                        policy_covered=policy.get("covered", cls["category"] != "other"), guard_flagged=guard_flag)
+        r = DEPS.assess(cls["category"], state["message"], facts, text, guard_flagged=guard_flag)
         out = {"risk": r.model_dump()}
         if r.error:
             out["errors"] = [r.error]
@@ -214,6 +214,9 @@ def reply_node(state: CaseState) -> dict:
     out = _safe("reply", lambda: {"reply": DEPS.write_reply(risk, cat, decision=decision)}, state,
                 {"reply": {"text": "Thank you, we have received your complaint and will be in touch.",
                            "source": "template", "note": "reply failed"}})
+    note = (out.get("reply") or {}).get("note") or ""
+    if note.startswith("Reply LLM failed"):  # a template was sent instead: show it in the trace
+        out["errors"] = out.get("errors", []) + [note[:250]]
     out["final_decision"] = decision
     return {**out, **_step(state, "reply")}
 

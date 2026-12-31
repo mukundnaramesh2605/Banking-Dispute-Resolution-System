@@ -44,7 +44,7 @@ def run(customer_id: str, message: str, image_path: str | None = None, verbose: 
 
     policy_text = "\n\n".join(f"[{c['file']}]\n{c['text']}" for c in policy.chunks)
     risk = assess(cls.category, message, inv.facts, policy_text,
-                  policy_covered=policy.covered, guard_flagged=guard["flagged"])
+                  guard_flagged=guard["flagged"])
     log(f"[risk] LLM said {risk.llm_decision} -> FINAL {risk.decision.upper()} "
         f"(confidence {risk.confidence}) files={risk.policy_files}\n   reason: {risk.reason}")
 

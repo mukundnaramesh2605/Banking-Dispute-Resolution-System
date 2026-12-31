@@ -43,13 +43,13 @@ class RiskResult(BaseModel):
 
 
 # ---------- policy engine ----------
-def check_rules(category: str, f: Facts, policy_covered: bool = True, guard_flagged: bool = False) -> list[RuleHit]:
+def check_rules(category: str, f: Facts, guard_flagged: bool = False) -> list[RuleHit]:
     """Return every hard rule that applies. Pure function, easy to unit test."""
     hits: list[RuleHit] = []
     add = lambda r, file, d, n: hits.append(RuleHit(rule=r, file=file, decision=d, note=n))
 
     if guard_flagged:
-        add("GUARD", "-", "escalate", "Message looks like an attempt to override the agent's rules.")
+        add("GUARD", "-", "escalate", "The Input Guard flagged this message, so a person must check it.")
     if category == "other":
         add("SCOPE", "-", "escalate", "Not a card dispute covered by the policy, a human must handle it.")
         return hits
@@ -91,9 +91,11 @@ def check_rules(category: str, f: Facts, policy_covered: bool = True, guard_flag
         if f.proof_amount is None:
             add("WA-1.2", "wrong_amount.pdf", "need_info", "No readable proof of the correct amount.")
         elif f.proof_amount >= f.amount:
-            add("WA-1.4", "wrong_amount.pdf", "need_info", "Proof shows the same amount as the charge.")
+            add("WA-1.4", "wrong_amount.pdf", "need_info", "Proof does not show a lower amount than the charge.")
     if category == "not_received" and f.days_since_expected_delivery is not None and f.days_since_expected_delivery < 7:
         add("GN-1.1", "goods_not_received.pdf", "need_info",
+            "The expected delivery date has not passed yet; the customer must wait 7 days after it."
+            if f.days_since_expected_delivery < 0 else
             f"Only {f.days_since_expected_delivery} day(s) since the expected delivery date; the customer must wait 7.")
     if category == "not_received" and not f.merchant_contacted:
         add("GN-1.2", "goods_not_received.pdf", "need_info", "Customer has not said the merchant was contacted.")
@@ -123,9 +125,9 @@ MISSING = {
     "FD-1.3": "confirmation that you do not recognise this subscription",
     "FP-1.3": "whether you were travelling abroad at the time of the payment",
     "WA-1.2": "a receipt, invoice or bill that shows the correct final amount",
-    "WA-1.4": "what you believe is wrong, as the bill shows the same amount as the charge",
+    "WA-1.4": "what you believe is wrong, as the bill does not show a lower amount than the charge",
     "GN-1.2": "confirmation that you contacted the merchant first, and their reply",
-    "GN-1.1": "to wait until 7 days after the expected delivery date, then reply if it still has not arrived",
+    "GN-1.1": "confirmation that the order still has not arrived, once 7 days have passed since the expected delivery date",
 }
 
 
@@ -148,7 +150,7 @@ def finalize(category: str, f: Facts, hits: list[RuleHit], llm_decision: Optiona
     files = [h.file for h in deciding if h.file != "-"]
     if not files and cat_file:
         files = [cat_file]
-    files += [x for x in llm_files if x not in files and x.endswith(".pdf")]
+    files += [x for x in llm_files if (config.POLICY_DIR / str(x)).is_file()]  # never cite a file that does not exist
     files = list(dict.fromkeys(files))
 
     if deciding:
@@ -159,7 +161,9 @@ def finalize(category: str, f: Facts, hits: list[RuleHit], llm_decision: Optiona
             f"All conditions for an automatic approval under {cat_file} are met."
         confidence = max(llm_conf, 0.85) if llm_decision == "approve" else 0.85
     else:
-        reason = llm_reason or "The evidence is not enough for an automatic decision."
+        # the LLM may have argued for an approval the policy does not allow: do not show that as the reason
+        reason = llm_reason if llm_reason and llm_decision == decision else \
+            "The evidence is not enough for an automatic decision."
         confidence = min(llm_conf, 0.7)
     if f.is_frequent_disputer:
         reason += f" Note: {f.disputes_12m} disputes in the last 12 months."
@@ -193,9 +197,9 @@ Return ONLY JSON:
   "policy_files": ["file names you relied on"]}}"""
 
 
-def assess(category: str, message: str, facts: Facts, policy_text: str, policy_covered: bool = True,
+def assess(category: str, message: str, facts: Facts, policy_text: str,
            guard_flagged: bool = False, llm=None) -> RiskResult:
-    hits = check_rules(category, facts, policy_covered, guard_flagged)
+    hits = check_rules(category, facts, guard_flagged)
     llm_dec, conf, reason, files, error = None, 0.5, "", [], None
     if category != "other":
         try:

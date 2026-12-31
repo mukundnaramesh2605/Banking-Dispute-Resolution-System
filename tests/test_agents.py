@@ -1,6 +1,8 @@
 """Offline tests for the Supervisor classifier, Investigator loop, Risk rules and Reply check."""
 import json
 
+import pytest
+
 from langchain_core.messages import AIMessage
 
 from src import config, tools
@@ -187,7 +189,7 @@ def test_promise_detector():
 def test_weak_policy_search_does_not_block_a_clear_card_case():
     # Regression: a weak policy search used to force "escalate" on a clear Rs. 420 Ola fraud case
     r = assess("fraud", "didnt book any ola ride", fact(merchant="Ola", amount=420.0), "policy",
-               policy_covered=False, llm=Scripted(['{"decision":"need_info","confidence":0.6,"reason":"ask card"}']))
+               llm=Scripted(['{"decision":"need_info","confidence":0.6,"reason":"ask card"}']))
     assert r.decision == "approve"
 
 
@@ -273,3 +275,75 @@ def test_goods_not_received_waits_7_days_after_expected_delivery(monkeypatch):
     assert f.txn_identified and f.days_since_expected_delivery == 3
     r = assess("not_received", "x", f, "p", llm=Scripted(['{"decision":"approve","confidence":0.9}']))
     assert r.decision == "need_info" and any(h.rule == "GN-1.1" for h in r.rules_fired)
+
+
+# ---------- regressions found in the code review ----------
+@pytest.mark.parametrize("msg,expected", [
+    ("I called the store twice and they did not help.", True),
+    ("Their helpline did not help when I called.", True),
+    ("I have written to BookMyShow twice with no reply.", True),
+    ("I called them but they did not call back.", True),
+    ("I have not contacted the store yet.", False),
+    ("I haven't been able to contact them.", False),
+    ("I didn’t call the shop.", False),
+    ("It never came, please contact me soon.", False),
+    ("Customer support please help.", False),
+])
+def test_merchant_contacted_understands_not(msg, expected):
+    from src.investigator import merchant_contacted
+    assert merchant_contacted(msg) is expected
+
+
+def test_not_received_without_contacting_merchant_is_never_approved(monkeypatch):
+    from src.investigator import build_facts
+    monkeypatch.setattr(config, "today", lambda: "2026-12-19")
+    cls = Classification(category="not_received", merchant="BigBasket", amount=2150)
+    f = build_facts("C008", "Never delivered. I have not contacted the store yet.", cls, None, [])
+    r = assess("not_received", "x", f, "p", llm=Scripted(['{"decision":"approve","confidence":0.9}']))
+    assert r.decision == "need_info" and any(h.rule == "GN-1.2" for h in r.rules_fired)
+
+
+def test_dates_without_a_year(monkeypatch):
+    from src.investigator import expected_delivery_date
+    from src.supervisor import classify_by_rules
+    monkeypatch.setattr(config, "today", lambda: "2027-01-04")
+    assert classify_by_rules("Amazon charged me twice on 20 November").date == "2026-11-20"
+    assert expected_delivery_date("delivery was expected on 28 December") == "2026-12-28"
+    monkeypatch.setattr(config, "today", lambda: "2026-12-19")
+    assert expected_delivery_date("delivery is expected on 5 January") == "2027-01-05"
+    assert expected_delivery_date("delivery expected on 31 Feb") is None  # used to crash the Investigator
+
+
+def test_llm_date_in_the_future_is_moved_to_last_year(monkeypatch):
+    from src.supervisor import classify_complaint
+    monkeypatch.setattr(config, "today", lambda: "2027-01-04")
+    c = classify_complaint("x", llm=Scripted(['{"category":"duplicate","date":"2027-11-20"}']))
+    assert c.date == "2026-11-20"
+
+
+@pytest.mark.parametrize("text", ["We'll refund the money soon.", "You’ll receive your refund shortly.",
+                                  "Your refund will be processed soon."])
+def test_refund_promise_check_catches_short_forms(text):
+    from src.reply import is_safe
+    assert not is_safe(text, "escalate") and is_safe(text, "approve")
+
+
+def test_reply_says_what_is_refunded():
+    from src.reply import template
+    from src.risk import RiskResult
+    r = RiskResult(decision="approve", confidence=1, reason="", policy_files=[])
+    assert "second charge" in template(r, "duplicate") and "the difference" in template(r, "wrong_amount")
+
+
+def test_risk_ignores_policy_files_that_do_not_exist():
+    from src.investigator import Facts
+    from src.risk import finalize
+    r = finalize("fraud", Facts(), [], "escalate", 0.5, "x", ["made_up.pdf", "refund_timelines.pdf"])
+    assert r.policy_files == ["fraud_disputes.pdf", "refund_timelines.pdf"]
+
+
+def test_reason_never_argues_for_an_approval_that_was_refused():
+    from src.investigator import Facts
+    from src.risk import finalize
+    r = finalize("fraud", Facts(), [], "approve", 0.9, "Approve it, all fine.", [])
+    assert r.decision == "need_info" and "Approve it" not in r.reason

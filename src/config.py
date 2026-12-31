@@ -32,7 +32,7 @@ ARTIFACTS.mkdir(parents=True, exist_ok=True)
 # Model names change often. Check https://console.groq.com/docs/models and override in .env.
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 SMALL_MODEL = os.getenv("SMALL_MODEL", "openai/gpt-oss-20b")          # supervisor, grading
-LARGE_MODEL = os.getenv("LARGE_MODEL", "openai/gpt-oss-120b")       # investigator, risk, reply
+LARGE_MODEL = os.getenv("LARGE_MODEL", "openai/gpt-oss-120b")       # investigator, risk
 VISION_MODEL = os.getenv("VISION_MODEL", "qwen/qwen3.8-27b")  # list current ids: python -m src.llm
 # Each agent's model can be set on its own, to spread the free-tier daily request limits
 # (about 100 requests per day per model on Groq's free tier).
@@ -45,12 +45,10 @@ GUARD_MODEL = os.getenv("GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m")
 GUARD_THRESHOLD = 0.8        # Prompt Guard score at or above this flags the input
 LLM_TEMPERATURE = 0.0
 LLM_MAX_RETRIES = 3          # retries on rate limit
-LLM_RETRY_WAIT_SECONDS = 4
 
 # ---------- RAG ----------
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-CHUNK_SIZE = 500
-CHUNK_OVERLAP = 80
+# chunk sizes live in src/rag.py (CHUNK_SIZES): small 300/50 is used, large 800/100 is for comparison
 TOP_K = 3
 MAX_RAG_RETRIES = 2
 
@@ -71,6 +69,24 @@ REFERENCE_DATE = os.getenv("REFERENCE_DATE", "")
 def today() -> str:
     from datetime import date
     return REFERENCE_DATE or date.today().isoformat()
+
+
+def resolve_date(day: int, month: int, future_ok: bool = False) -> str | None:
+    """A day and month with no year -> the ISO date the customer most likely means.
+    A payment is always in the past: "20 November" said in January is last year's.
+    With future_ok (delivery dates) the year that puts the date closest to today wins.
+    Returns None for a date that does not exist, such as 31 February."""
+    from datetime import date
+    now = date.fromisoformat(today())
+    options = []
+    for year in (now.year - 1, now.year, now.year + 1):
+        try:
+            options.append(date(year, month, day))
+        except ValueError:
+            pass
+    if not future_ok:
+        options = [d for d in options if d <= now]
+    return min(options, key=lambda d: abs((d - now).days)).isoformat() if options else None
 
 
 # ---------- Agent limits ----------

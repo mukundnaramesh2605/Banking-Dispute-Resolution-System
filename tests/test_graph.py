@@ -27,7 +27,7 @@ def app(tmp_path, monkeypatch):
         tool_calls=[], llm_summary=""))
     monkeypatch.setattr(d, "policy", lambda cat, m, s: PolicyResult(covered=True, sources=["fraud_disputes.pdf"]))
 
-    def fake_assess(cat, m, facts, text, policy_covered=True, guard_flagged=False):
+    def fake_assess(cat, m, facts, text, guard_flagged=False):
         if guard_flagged or cat == "other" or (facts.amount or 0) > 10000:
             dec = "escalate"
         elif not facts.txn_identified:
@@ -146,3 +146,18 @@ def test_vision_api_failure_is_recorded(app, monkeypatch):
                                                                 "error": "Could not read the image: Error code: 429"})
     res = graph.start_case("C016", "see screenshot", image_path="x.png", app=app)
     assert any("Vision LLM failed" in e for e in res["state"]["errors"])
+
+
+def test_guard_crash_sends_the_case_to_a_human(app, monkeypatch):
+    def boom(m):
+        raise RuntimeError("guard down")
+    monkeypatch.setattr(graph.DEPS, "check_input", boom)
+    res = graph.start_case("C016", "didnt book any ola ride", app=app)
+    assert res["status"] == "waiting_human" and any("guard" in e for e in res["state"]["errors"])
+
+
+def test_reply_llm_failure_is_recorded(app, monkeypatch):
+    monkeypatch.setattr(graph.DEPS, "write_reply", lambda r, cat, decision=None: {
+        "text": "t", "source": "template", "note": "Reply LLM failed: 429"})
+    res = graph.start_case("C016", "didnt book any ola ride", app=app)
+    assert res["status"] == "closed" and any("Reply LLM failed" in e for e in res["state"]["errors"])

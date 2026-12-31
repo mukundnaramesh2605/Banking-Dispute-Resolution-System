@@ -46,7 +46,7 @@ Categories:
 - other: anything else (ATM cash, UPI transfer, interest, fees, account requests...)
 
 Return ONLY JSON: {{"category": "...", "txn_id": "T1234 or null", "merchant": "name or null",
-"amount": number or null, "date": "YYYY-MM-DD or null (assume this year if no year)",
+"amount": number or null, "date": "YYYY-MM-DD or null (if no year is given, use the most recent such date that is not after today)",
 "summary": "one short sentence"}}
 Only fill a detail if the complaint states it. Never guess."""
 
@@ -80,7 +80,7 @@ def classify_by_rules(message: str) -> Classification:
     date = None
     if d:
         day, mon = (d.group(1), d.group(2)) if d.group(1).isdigit() else (d.group(2), d.group(1))
-        date = f"{config.today()[:4]}-{MONTHS[mon[:3]]:02d}-{int(day):02d}"
+        date = config.resolve_date(int(day), MONTHS[mon[:3]])
     m = TXN_RE.search(message)
     return Classification(category=cat, merchant=merchant, amount=amount, date=date,
                           txn_id=f"T{m.group(1)}" if m else None, summary="(rule-based classification)")
@@ -106,4 +106,6 @@ def classify_complaint(message: str, llm=None) -> Classification:
     if m:
         c.txn_id = f"T{m.group(1)}"
     c.merchant = canonical_merchant(c.merchant)
+    if c.date and c.date > config.today():  # a payment cannot be in the future: the LLM picked the wrong year
+        c.date = config.resolve_date(int(c.date[8:10]), int(c.date[5:7]))
     return c

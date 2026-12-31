@@ -54,7 +54,7 @@ for row in queue.itertuples():
                 except Exception:
                     st.caption(f"Image: {s.get('image_name')}")
 
-        note = st.text_input("Note to the customer / reason (optional)", key=f"note_{row.case_id}")
+        note = st.text_input("Note for the audit log (optional). For Ask for more info, the customer is asked for this.", key=f"note_{row.case_id}")
         b1, b2, b3 = st.columns(3)
         action = None
         if b1.button("✅ Approve", key=f"a_{row.case_id}", width="stretch"):

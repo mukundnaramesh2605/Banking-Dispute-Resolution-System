@@ -49,7 +49,7 @@ DisputeDesk is a team of AI agents that does this work end to end:
 | 3 | Investigator | Calls `find_duplicate_charges` → **T0933 and T0934**, same merchant, amount and day |
 | 4 | Policy Agent | Retrieves *duplicate_charges.pdf*: DC-1.3 "approve a refund of the second charge only" |
 | 5 | Risk Agent | LLM proposes **approve**; the policy engine confirms (duplicate found, under Rs. 10,000, no repeat disputes) |
-| 6 | Reply Agent | *"Your dispute has been approved. You will receive the refund within 7 working days."* |
+| 6 | Reply Agent | *"Your dispute has been approved. You will receive a refund of the second charge within 7 working days."* |
 | 7 | Audit log | Saves the agent order, 4 tool calls, the policy source, the decision, the reason and the reply |
 
 A Rs. 45,000 complaint would stop at step 5 with **escalate** (rule HV-1.1), pause, and wait in the **Human Review Queue** until a person approves, rejects or asks for more information.
@@ -63,7 +63,7 @@ A Rs. 45,000 complaint would stop at step 5 with **escalate** (rule HV-1.1), pau
 - **Never guesses**: unreadable image fields are "not found"; several matching payments mean "which one?"
 - **Degrades safely**: if the LLM is down or rate-limited, rule-based steps take over, unsure cases go to a human, and every fallback is logged
 - **Bring your own key**: app users paste their own Groq key in the sidebar; it lives only in that browser tab
-- **Tested like a product**: 128 unit tests and 20 Playwright browser tests (free, no API calls), a two-level evaluation, and a held-out golden set
+- **Tested like a product**: 148 unit tests and 20 Playwright browser tests (free, no API calls), a two-level evaluation, and a held-out golden set
 
 ---
 
@@ -222,7 +222,7 @@ sequenceDiagram
 
 | Agent | Job | Input → Output | Model / tools | If the LLM is unavailable |
 |---|---|---|---|---|
-| **Input Guard** (`guard.py`) | Flag attempts to override the agents' rules | complaint → flagged, score, reason | Llama Prompt Guard 2 (86M) + phrase rules | Phrase rules alone |
+| **Input Guard** (`guard.py`) | Flag attempts to override the agents' rules | complaint → flagged, score, reason | Llama Prompt Guard 2 (86M) + phrase rules | Phrase rules alone; if the guard itself crashes, the case goes to a human |
 | **Supervisor** (`supervisor.py`, `graph.py`) | Find the category and details; pick the next agent | complaint → category, txn ID, merchant, amount, date | `gpt-oss-20b`, conditional edges | Rule-based keyword classifier |
 | **Vision** (`vision.py`) | Read the proof image; "not found" instead of guessing | image → merchant, amount, date, txn ID (Pydantic) | `qwen3.8-27b` vision | Case continues without image details; logged |
 | **Investigator** (`investigator.py`) | Find the transaction, collect evidence | complaint + details → fact sheet, evidence, tool calls | `gpt-oss-120b` + 5 bank tools (max 6 calls) | Safety-net lookups find the transaction |
@@ -308,7 +308,7 @@ app/
   Home.py, ui.py     home page, shared helpers, sidebar key box, trace view
   pages/             Submit a Dispute, Agent Trace, Human Review Queue, Audit Log
 notebooks/           01 data · 02 tools · 03 vision · 04 RAG · 05 graph + evaluation
-tests/               128 unit tests (offline)
+tests/               148 unit tests (offline)
 tests/e2e/           20 Playwright browser tests
 evals/               eval sets we wrote: golden_set.csv, guard_attacks.csv
 source files/        course datasets: bank DB, policy PDFs, proof images, test sets
@@ -464,7 +464,7 @@ python -m src.pipeline C001 "I was charged twice for my Amazon order on 20 Novem
 
 | Suite | Tests | What it covers | Run |
 |---|---|---|---|
-| Unit and integration | 128 | tools, vision parsing, guard, RAG loop, policy engine on all 30 complaints, agent loops with fake LLMs, graph routing, human pause and resume, audit log, the user's key (reaches every agent, never stored, never mixed between users), a regression test for every bug found | `pytest -q` (about 4 s) |
+| Unit and integration | 148 | tools, vision parsing, guard, RAG loop, policy engine on all 30 complaints, agent loops with fake LLMs, graph routing, human pause and resume, audit log, the user's key (reaches every agent, never stored, never mixed between users), a regression test for every bug found | `pytest -q` (about 4 s) |
 | End-to-end UI (Playwright) | 20 | the real Streamlit app in a real browser: every page and disclaimer; the key box (password field, survives page changes, cleared by refresh, Submit disabled without it); empty complaint and wrong file type refused; duplicate approved with the right charge; uploaded image read; "which payment?" asked; out-of-scope and prompt injection sent to a human; sample picker; agent trace; full human review; audit log filters | `pytest -m e2e` (about 45 s) |
 
 Both suites are free: no API calls. The UI suite starts the app in test mode with a temporary data folder, so your real audit log and review queue are never touched.
@@ -653,5 +653,18 @@ Every wrong case is pinned to the first agent in the chain that went wrong (the 
 | N1 to N5, O1 to O5 (first run) | Free tier: 100 requests per model per day ran out | Infrastructure | A model setting per agent, a rule-based backup classifier, and *degraded* cases marked and rerun |
 | O2 to O5, golden set | Fallbacks were not recorded as errors, so degraded cases counted as full LLM runs | Eval harness | Every fallback now adds an error to the case; regression tests added |
 | Vision img_023, img_026 | Blurry year read as 2024 | Vision | Not tuned to the test set. The transaction ID was read correctly, the database is the official record, and the mismatch is logged as evidence |
+
+#### Found in a later code review
+
+These were found by reading the code, not by the evaluation sets, and none of them changes a result above on the no-LLM path (30/30 labelled, 21/25 golden). The LLM evaluations have not been rerun since.
+
+| What went wrong | Fix |
+|---|---|
+| "I have **not** contacted the store" counted as contacted, so a goods-not-received case could be approved against GN-1.2 | Negated phrases are removed before the check |
+| A date without a year always got the current year: in January, "20 November" became a future date | Payments use the most recent past date; deliveries use the closest one |
+| An impossible date such as 31 February crashed the Investigator | Such a date is ignored |
+| Replies for a duplicate or wrong amount said "the refund" | They now say the second charge (DC-1.3) or the difference (WA-1.3) |
+| The refund-promise check missed "We'll refund" and "will be processed" | Both are covered |
+| If the guard step crashed, the message counted as safe | It now goes to a human |
 
 Each fix has a regression test in `tests/`.

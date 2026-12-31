@@ -47,12 +47,12 @@ digraph {
 st.subheader("The agent team")
 st.dataframe([
     {"Agent": "Input Guard", "Job": "Flag attempts to override the agents' rules", "Tools / model": "Llama Prompt Guard 2 + phrase rules"},
-    {"Agent": "Supervisor", "Job": "Find the category and pick the next agent", "Tools / model": f"{config.SMALL_MODEL}, LangGraph conditional edges"},
+    {"Agent": "Supervisor", "Job": "Find the category and pick the next agent", "Tools / model": f"{config.CLASSIFIER_MODEL}, LangGraph conditional edges"},
     {"Agent": "Vision", "Job": "Read merchant, amount, date, txn ID from the image; 'not found' if unreadable", "Tools / model": f"{config.VISION_MODEL}, Pydantic"},
-    {"Agent": "Investigator", "Job": "Find the transaction and collect evidence", "Tools / model": f"{config.LARGE_MODEL} + 5 bank tools"},
+    {"Agent": "Investigator", "Job": "Find the transaction and collect evidence", "Tools / model": f"{config.INVESTIGATOR_MODEL} + 5 bank tools"},
     {"Agent": "Policy", "Job": "Find the rule; retry if weak; say when not covered", "Tools / model": "Chroma + MiniLM, LLM grader"},
-    {"Agent": "Risk", "Job": "Decide approve / need info / escalate with confidence and sources", "Tools / model": f"{config.LARGE_MODEL} + 19 policy rule checks in Python"},
-    {"Agent": "Reply", "Job": "Polite reply, never promises a refund that is not allowed", "Tools / model": f"{config.LARGE_MODEL} + safety check"},
+    {"Agent": "Risk", "Job": "Decide approve / need info / escalate with confidence and sources", "Tools / model": f"{config.RISK_MODEL} + 19 rule checks in Python"},
+    {"Agent": "Reply", "Job": "Polite reply, never promises a refund that is not allowed", "Tools / model": f"{config.REPLY_MODEL} + safety check"},
 ], hide_index=True, width="stretch")
 
 st.caption("Use the pages on the left: Submit a Dispute → Agent Trace → Human Review Queue → Audit Log.")

@@ -57,7 +57,7 @@ def _proof(image_file):
 def run_case(row):
     cls = Classification(category=row.expected_category, **EXTRACT.get(row.complaint_id, {}))
     facts = build_facts(row.customer_id, row.message, cls, _proof(row.image_file), calls=[])
-    hits = check_rules(cls.category, facts, policy_covered=row.expected_category != "other")
+    hits = check_rules(cls.category, facts)
     return finalize(cls.category, facts, hits, llm_decision=None, llm_conf=0.5, llm_reason="", llm_files=[]), facts
 
 

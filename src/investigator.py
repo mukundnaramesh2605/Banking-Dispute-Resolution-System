@@ -22,7 +22,17 @@ from src.vision import ProofDetails, parse_model_json
 TOOL_MAP = {f.__name__: f for f in tools.ALL_TOOLS}
 CONTACT_RE = re.compile(
     r"\b(contact(ed)?|call(ed)?|wrote|written|writ(e|ing) to|email(ed)?|mail(ed)?|complain(ed)? to|"
-    r"spoke|asked (them|the (store|merchant|seller))|raised (a )?(ticket|complaint)|support)\b", re.I)
+    r"spoke|asked (them|the (store|merchant|seller))|raised (a )?(ticket|complaint))\b(?! (me|us)\b)", re.I)
+# "I have not contacted them yet", "didn't call the shop": the merchant was NOT contacted (GN-1.2)
+NOT_CONTACTED_RE = re.compile(
+    r"\b(not|never|(have|has|had|did|could)n['\u2019]?t|without)\s+((yet|even|been|able|to|tried|try|managed|manage|gotten|around)\s+)*"
+    r"(contact|call|writ|wrote|email|mail|complain|sp(ea|o)k|ask|rais)\w*", re.I)
+
+
+def merchant_contacted(message: str) -> bool:
+    """Does the customer say they already contacted the merchant? Phrases that say they
+    did not are removed first, so "I have not contacted the store" is a no."""
+    return bool(CONTACT_RE.search(NOT_CONTACTED_RE.sub(" ", message or "")))
 
 
 class ToolCall(BaseModel):
@@ -279,16 +289,18 @@ def expected_delivery_date(message: str) -> Optional[str]:
     m = DELIVERY_RE.search(message or "")
     if not m:
         return None
-    return f"{config.today()[:4]}-{MONTHS[m.group(2).lower()[:3]]:02d}-{int(m.group(1)):02d}"
+    return config.resolve_date(int(m.group(1)), MONTHS[m.group(2).lower()[:3]], future_ok=True)
 
 
 def build_facts(customer_id: str, message: str, cls: Classification, proof: Optional[ProofDetails],
                 calls: list[ToolCall], llm_txn: Optional[str] = None) -> Facts:
-    f = Facts(image_provided=proof is not None, merchant_contacted=bool(CONTACT_RE.search(message or "")))
+    f = Facts(image_provided=proof is not None, merchant_contacted=merchant_contacted(message))
     if cls.category == "not_received" and (exp := expected_delivery_date(message)):
         f.expected_delivery = exp
         f.days_since_expected_delivery = (date.fromisoformat(config.today()) - date.fromisoformat(exp)).days
-        if f.days_since_expected_delivery < 7:
+        if f.days_since_expected_delivery < 0:
+            f.evidence.append(f"Expected delivery is {exp}, which has not passed yet (GN-1.1 needs 7 days after it).")
+        elif f.days_since_expected_delivery < 7:
             f.evidence.append(f"Expected delivery was {exp}, only {f.days_since_expected_delivery} day(s) ago (GN-1.1 needs 7).")
     hist = _auto(calls, "get_customer_history", customer_id, customer_id=customer_id)
     f.customer_found = bool(hist.get("found"))
@@ -329,7 +341,7 @@ def build_facts(customer_id: str, message: str, cls: Classification, proof: Opti
             f.evidence.append(f"Duplicate confirmed: {', '.join(g['txn_ids'])} on {g['date']} for Rs. {g['amount']:,.0f}.")
 
     earlier = tools._rows(
-        "SELECT COUNT(*) n FROM transactions WHERE customer_id=? AND merchant=? AND amount=? AND date<?",
+        "SELECT COUNT(DISTINCT date) n FROM transactions WHERE customer_id=? AND merchant=? AND amount=? AND date<?",
         (customer_id, t["merchant"], t["amount"], t["date"]))[0]["n"]
     f.is_recurring = earlier >= 2  # FD-1.3
     if f.is_recurring:
