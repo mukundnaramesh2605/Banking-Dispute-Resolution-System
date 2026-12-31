@@ -3,8 +3,9 @@
 Step 1 (LLM): read the evidence and the policy text, propose a decision, a confidence
 score and a short reason.
 Step 2 (policy engine, plain Python): check every hard rule from the policy files.
-A rule can only make the decision SAFER (never turn a refusal into an approval), and
-every override names its rule and policy file. The LLM cannot talk its way past these.
+Any rule that fires beats the LLM. If none fires, the case is approved only when the policy's
+own approval conditions are met, even if the LLM was more cautious. The LLM can never approve
+a refund the rules do not allow, and every rule that fires names its policy file.
 """
 from __future__ import annotations
 

@@ -57,7 +57,7 @@ A Rs. 45,000 complaint would stop at step 5 with **escalate** (rule HV-1.1), pau
 ### Highlights
 
 - **7 agents in one LangGraph graph**, plus a human-review pause
-- **LLM proposes, policy engine verifies**: 19 rule checks from the policy files, in plain Python, can only make a decision safer, and each override cites its rule and file
+- **LLM proposes, policy engine verifies**: 19 rule checks in plain Python, most of them from the policy files, have the final say on every approval. The LLM can never approve a refund the rules do not allow, and each rule that fires is named with its policy file
 - **Agentic RAG**: search, check the result with the LLM, rewrite and retry (max 2), or admit "not covered"
 - **Agentic tool use with a safety net**: the Investigator chooses its own tools; lookups the rules need are run automatically if it skipped them
 - **Never guesses**: unreadable image fields are "not found"; several matching payments mean "which one?"
